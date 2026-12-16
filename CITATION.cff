@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Athletics IMU tool: an open-source phone tool for athletics training with a low-cost inertial sensor"
+type: software
+authors:
+  - family-names: Murace
+    given-names: Lorenzo
+license: GPL-3.0
+repository-code: "https://github.com/LorenzoMurace/athletics-imu-tool"
+date-released: "2026-12-16"

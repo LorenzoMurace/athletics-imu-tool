@@ -1,0 +1,16 @@
+# private recordings of real people and a copyrighted paper: never commit
+data/private/
+Wit/
+# the conference paper is not published with the code
+paper/
+# generated
+build/
+validation/work/
+validation/Running_IMU/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+
+# personal context of the maintainer: kept on this computer only
+docs/user-context.md
