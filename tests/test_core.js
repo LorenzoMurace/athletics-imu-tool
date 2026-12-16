@@ -41,4 +41,12 @@ const S = C.parseSets(sets);
 assert.strictEqual(S.who, 'Anna');
 assert.strictEqual(S.sets[0].dev.data[0].length, 2, 'recording inside the sets file');
 assert.ok(!('recording' in S.sets[0]), 'recording text replaced by the device');
+// the shipped page must parse: every script block of interface.html is a valid script, and the
+// test hook is not in it (a --debug build must never be shipped)
+const page = fs.readFileSync(path.join(__dirname, '..', 'interface.html'), 'utf8');
+const scripts = page.split('<script>').slice(1).map(function (s) { return s.split('</script>')[0]; });
+assert.ok(scripts.length >= 2, 'interface.html has its script blocks');
+scripts.forEach(function (src) { new Function(src); });
+assert.ok(!page.includes('window.__viewer'), 'interface.html is not a debug build');
+
 console.log('core tests passed');

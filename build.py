@@ -31,7 +31,7 @@ if len(argv) >= 2 and argv[0] == "test":        # older spelling, kept for scrip
 template = (root / "src" / "template.html").read_text(encoding="utf-8")
 core = (root / "src" / "core.js").read_text(encoding="utf-8")
 ui = "(function () {\n  'use strict';\n\n" + "\n".join(
-    (root / "src" / "ui" / f"{m}.js").read_text(encoding="utf-8") for m in MODULES) + "})();\n"
+    (root / "src" / "ui" / f"{m}.js").read_text(encoding="utf-8").rstrip() + "\n" for m in MODULES) + "})();\n"
 sample = root / "sample" / "sample-recording.wplay"
 
 if not debug:
