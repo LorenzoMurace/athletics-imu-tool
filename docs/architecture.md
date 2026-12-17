@@ -180,4 +180,9 @@ Examples: `an.rows[i].contact` (s) for lower-back steps; `an.ankle[i].td/.to` fo
 - Units are metres, positions from the start of the window; Up is measured from the lowest point in 3D.
 - Flat views draw a labelled metre grid (equal scale on both axes) with axis names: Side = Forward → / Up ↑, Front = Side → / Up ↑, Top = Forward → / Side ↓ (same handedness as the 3D view).
 - 3D labels the floor grid along two edges and draws an Up scale at the grid corner.
+- Framing (Dec 2026): the floor grid covers the grid cells the path crosses on each axis (at least two), not a
+  square as wide as the longest extent; the scale fits the projected box of grid and path (floor to the path's
+  top) into the canvas, with 52 px left and 64 px right for the axis names and 18 px above and below for the
+  grid note and tick labels, and centres it. A straight run therefore fills the width and a lift the height
+  whatever the viewing angle. Flat views fit the path's own two extents the same way. Zoom and pan act on top.
 - Gestures: one finger or mouse drag turns the 3D view and moves the flat views (a vertical swipe still scrolls the page); two fingers pinch-zoom and move; wheel zooms at the pointer; chips −, +, Reset. Changing view resets the position, keeps the zoom.

@@ -124,8 +124,27 @@
     var lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
     for (k = 0; k < n; k += step) { var p = [P.pf[k], P.ps[k], P.pu[k]]; for (var j = 0; j < 3; j++) if (p[j] === p[j]) { if (p[j] < lo[j]) lo[j] = p[j]; if (p[j] > hi[j]) hi[j] = p[j]; } }
     var ext = Math.max(0.2, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), cen = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-    var cy = Math.cos(V3.yaw), sy = Math.sin(V3.yaw), cp = Math.cos(V3.pitch), sp = Math.sin(V3.pitch), sc = Math.min(W, H) * 0.62 / ext * V3.zoom;
-    var ox = W / 2 + V3.panX, oy = H / 2 + V3.panY, flat = V3.view !== '3d';
+    var cy = Math.cos(V3.yaw), sy = Math.sin(V3.yaw), cp = Math.cos(V3.pitch), sp = Math.sin(V3.pitch), flat = V3.view !== '3d';
+    /* Framing: the floor grid covers the cells the path crosses (plus one when it would be a single
+       cell), not a square as wide as the longest extent; the scale fits the projected box of grid
+       and path into the canvas, leaving room for the labels, and the box is centred. So a straight
+       run fills the width and a lift fills the height, whatever the angle. Zoom and pan act on top. */
+    var gz = lo[2], gs = niceStep(ext / 4), g0, g1, sc, ox, oy, q;
+    if (flat) {
+      var FA = { side: [0, 2], front: [1, 2], top: [0, 1] }[V3.view];
+      sc = Math.min((W - 70) / Math.max(0.2, hi[FA[0]] - lo[FA[0]]), (H - 50) / Math.max(0.2, hi[FA[1]] - lo[FA[1]])) * V3.zoom;
+      ox = W / 2 + V3.panX; oy = H / 2 + V3.panY;
+    } else {
+      g0 = [Math.floor(lo[0] / gs) * gs, Math.floor(lo[1] / gs) * gs]; g1 = [Math.ceil(hi[0] / gs) * gs, Math.ceil(hi[1] / gs) * gs];
+      for (q = 0; q < 2; q++) { if (g1[q] - g0[q] < 2 * gs - 1e-9) { g0[q] -= gs; g1[q] += gs; } }
+      var ux = function (f, s, u) { var x = f - cen[0], y = s - cen[1], z = u - cen[2], yr = sy * x + cy * y; return [cy * x - sy * y, z * cp - yr * sp]; };
+      var bx0 = Infinity, bx1 = -Infinity, by0 = Infinity, by1 = -Infinity;
+      [[g0[0], g0[1]], [g0[0], g1[1]], [g1[0], g0[1]], [g1[0], g1[1]]].forEach(function (c) {
+        [gz, hi[2]].forEach(function (u) { var v = ux(c[0], c[1], u); if (v[0] < bx0) bx0 = v[0]; if (v[0] > bx1) bx1 = v[0]; if (v[1] < by0) by0 = v[1]; if (v[1] > by1) by1 = v[1]; });
+      });
+      sc = Math.min((W - 116) / Math.max(1e-6, bx1 - bx0), (H - 56) / Math.max(1e-6, by1 - by0)) * V3.zoom;   // 52 px left for “Side, m”, 64 right for “Forward, m”
+      ox = W / 2 - 6 + V3.panX - (bx0 + bx1) / 2 * sc; oy = H / 2 + 6 + V3.panY + (by0 + by1) / 2 * sc;
+    }
     // orthographic: turn about Up by yaw, then tilt by pitch; screen x to the right, y up
     var proj = function (f, s, u) {
       var x = f - cen[0], y = s - cen[1], z = u - cen[2];
@@ -133,7 +152,6 @@
       return [ox + xr * sc, oy - (z * cp - yr * sp) * sc];
     };
     var fmtM = function (v, st) { var d = st >= 1 ? 0 : st >= 0.1 ? 1 : st >= 0.01 ? 2 : 3; return minus((Math.abs(v) < st / 1e3 ? 0 : v).toFixed(d)); };
-    var gz = lo[2], q;
     ctx.font = FONT; ctx.textBaseline = 'alphabetic';
     if (flat) {
       /* Flat views: a metre grid with labelled ticks. Horizontal and vertical world axes:
@@ -164,7 +182,6 @@
       ctx.fillStyle = TH.muted; ctx.textAlign = 'right'; ctx.fillText('grid ' + (st < 1 ? Math.round(st * 100) + ' cm' : st + ' m'), W - 6, 14); ctx.textAlign = 'left';
     } else {
       // 3D: floor grid at the lowest point, labelled in metres along two edges, and an Up scale
-      var gs = niceStep(ext / 4), g0 = [Math.floor((cen[0] - ext / 2) / gs) * gs, Math.floor((cen[1] - ext / 2) / gs) * gs], g1 = [cen[0] + ext / 2, cen[1] + ext / 2];
       ctx.lineWidth = 1; ctx.strokeStyle = TH.grid; ctx.beginPath();
       for (q = g0[0]; q <= g1[0] + 1e-9; q += gs) { var a1 = proj(q, g0[1], gz), b1 = proj(q, g1[1], gz); ctx.moveTo(a1[0], a1[1]); ctx.lineTo(b1[0], b1[1]); }
       for (q = g0[1]; q <= g1[1] + 1e-9; q += gs) { var a2 = proj(g0[0], q, gz), b2 = proj(g1[0], q, gz); ctx.moveTo(a2[0], a2[1]); ctx.lineTo(b2[0], b2[1]); }
