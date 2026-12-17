@@ -1523,7 +1523,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
      - which way is forwards: the direction of travel when the window contains a still moment,
        otherwise the direction in which the trunk is braked before mid-stance and pushed after. */
 
-  function bensonContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored) {
+  function bensonContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored, forceTh) {
     var fs = DS.fs, t = DS.t, k, i;
     var un = Math.sqrt(ub[0] * ub[0] + ub[1] * ub[1] + ub[2] * ub[2]); if (!un) return null;
     var u = [ub[0] / un, ub[1] / un, ub[2] / un], tt = Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], d = tt[0] * u[0] + tt[1] * u[1] + tt[2] * u[2];
@@ -1536,12 +1536,16 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       vt[k] = a * u[0] + b * u[1] + c * u[2]; h1[k] = a * e1[0] + b * e1[1] + c * e1[2]; h2[k] = a * e2[0] + b * e2[1] + c * e2[2];
     }
     vt = lowpass4(vt, 10, fs); h1 = lowpass4(h1, 10, fs); h2 = lowpass4(h2, 10, fs);
-    var P = peaksApart(vt, Math.max(1, Math.round(0.25 * fs)), 1.5);
+    // 0.20 s, not Benson's 0.25 s: at a sprint step time of 222-241 ms the published spacing drops
+    // every other step and the contacts come out as long as the step (checked 2026-12-17, algorithms 4c)
+    var minGap = bensonContacts.minGap || 0.20;
+    var P = peaksApart(vt, Math.max(1, Math.round(minGap * fs)), 1.5);
     if (P.length < 3) return null;
     var gaps = [], q; for (k = 1; k < P.length; k++) gaps.push(P[k] - P[k - 1]);
     gaps.sort(function (x, y) { return x - y; });
-    var L = gaps[gaps.length >> 1], half = L >> 1, best = null, th, c1, s1;
-    for (var deg = 0; deg < 180; deg += 5) {
+    var L = gaps[gaps.length >> 1], half = L >> 1, best = null, th, c1, s1, scores = [];
+    if (forceTh != null) best = { score: NaN, th: forceTh };
+    for (var deg = 0; forceTh == null && deg < 180; deg += 5) {
       th = deg * Math.PI / 180; c1 = Math.cos(th); s1 = Math.sin(th);
       var sum = 0, cnt = 0;
       for (k = 1; k < P.length; k++) {
@@ -1554,6 +1558,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
         for (q = 0; q < len; q++) { var x0 = c1 * h1[pa - half + q] + s1 * h2[pa - half + q] - m0, x1 = c1 * h1[pb - half + q] + s1 * h2[pb - half + q] - m1; s00 += x0 * x0; s11 += x1 * x1; s01 += x0 * x1; }
         if (s00 > 0 && s11 > 0) { sum += s01 / Math.sqrt(s00 * s11); cnt++; }
       }
+      scores.push([deg, cnt ? sum / cnt : null]);
       if (cnt && (best == null || sum / cnt > best.score)) best = { score: sum / cnt, th: th };
     }
     if (!best) return null;
@@ -1582,6 +1587,8 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       out.push(c);
     });
     bensonContacts.info = { steps: P.length, axisScore: best.score, sign: how };
+    // debug build only: keep what the probe needs to rerun with another axis
+    if (bensonContacts.debug) bensonContacts.last = { args: [i0, n, ax, ay, az, ub, Q, vx, vy, anchored], th: best.th, deg: best.th * 180 / Math.PI, scores: scores, sgn: sgn, how: how, ap: ap, vt: vt, h1: h1, h2: h2, P: P, i0: i0, res: res };
     return out;
   }
 
@@ -1634,7 +1641,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var A = grp('Acceleration').series, W = grp('Angular velocity').series;
     var ax = A[0].data, ay = A[1].data, az = A[2].data, gx = W[0].data, gy = W[1].data, gz = W[2].data;
     var m = Math.max(3, Math.round((barMode ? 0.3 : 0.25) * fs)), mask = new Uint8Array(N), k, q, any = false;
-    var gb = [0, 0, 0], gbn = 0, B1 = [], B2 = [], B3 = [], hm = m >> 1;
+    var blocks = [], B1 = [], B2 = [], B3 = [], Q1 = [], Q2 = [], Q3 = [], hm = m >> 1;
     for (k = 0; k + m <= N; k += m) {
       var s1 = 0, s2 = 0, gr = 0, g1 = 0, g2 = 0, g3 = 0, h1 = 0, h2 = 0, h3 = 0;
       for (q = k; q < k + m; q++) { var mg = Math.sqrt(ax[q] * ax[q] + ay[q] * ay[q] + az[q] * az[q]); s1 += mg; s2 += mg * mg; gr += gx[q] * gx[q] + gy[q] * gy[q] + gz[q] * gz[q]; g1 += gx[q]; g2 += gy[q]; g3 += gz[q];
@@ -1643,39 +1650,63 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       var gsd = Math.sqrt(Math.max(0, gr - (g1 * g1 + g2 * g2 + g3 * g3) / (m * m))); gr = Math.sqrt(gr);
       var quiet = barMode ? (s2 < 0.02 && gsd < 3) : (s2 < 0.03 && gr < 25);
       if (quiet && Math.abs(s1 - 1) < 0.08 && t[k + m - 1] - t[k] < (m + 2) / fs) {
-        any = true; for (q = k; q < k + m; q++) mask[q] = 1;
+        any = true; blocks.push(k); for (q = k; q < k + m; q++) mask[q] = 1;
         // The gyroscope's own offset is read only where gravity keeps pointing the same way in the
         // sensor: a bar rolling slowly, or a body swaying, also gives a steady total of 1 g.
         if (gsd < 3 && Math.max(Math.abs(h1), Math.abs(h2), Math.abs(h3)) < 0.004) { B1.push(g1 / m); B2.push(g2 / m); B3.push(g3 / m); }
+        // a block that hardly turns (under 2 °/s on every axis) also vouches for the offset; a plate rolling faster is left out
+        if (gsd < 3 && Math.max(Math.abs(g1), Math.abs(g2), Math.abs(g3)) < 2 * m) { Q1.push(g1 / m); Q2.push(g2 / m); Q3.push(g3 / m); }
       }
     }
-    if (B1.length) {
-      var med = function (a) { a.sort(function (x, y) { return x - y; }); var c = a.length >> 1; return a.length % 2 ? a[c] : (a[c - 1] + a[c]) / 2; };
-      gb = [med(B1), med(B2), med(B3)]; gbn = B1.length;
-      if (Math.max(Math.abs(gb[0]), Math.abs(gb[1]), Math.abs(gb[2])) > 2) { gb = [0, 0, 0]; gbn = 0; }
-    }
-    var PW = new Float64Array(N), PX = new Float64Array(N), PY = new Float64Array(N), PZ = new Float64Array(N);
-    var pw = 1, px = 0, py = 0, pz = 0, u = [0, 0, 0], lim = any ? N : Math.min(N, Math.round(60 * fs));
-    for (k = 0; k < N; k++) {
-      if (k > 0) {
-        var dt = t[k] - t[k - 1]; if (dt > brk) dt = 0;
-        var o1 = ((gx[k] + gx[k - 1]) / 2 - gb[0]) * D, o2 = ((gy[k] + gy[k - 1]) / 2 - gb[1]) * D, o3 = ((gz[k] + gz[k - 1]) / 2 - gb[2]) * D;
-        var on = Math.sqrt(o1 * o1 + o2 * o2 + o3 * o3), h = on * dt;
-        if (h > 1e-12 && h === h) {
-          var sh = Math.sin(h / 2) / on, cw = Math.cos(h / 2), cx = o1 * sh, cy = o2 * sh, cz = o3 * sh;
-          var tw = pw * cw - px * cx - py * cy - pz * cz, tx = pw * cx + px * cw + py * cz - pz * cy, ty = pw * cy - px * cz + py * cw + pz * cx, tz = pw * cz + px * cy - py * cx + pz * cw;
-          var tn = Math.sqrt(tw * tw + tx * tx + ty * ty + tz * tz); pw = tw / tn; px = tx / tn; py = ty / tn; pz = tz / tn;
+    var med = function (a) { a.sort(function (x, y) { return x - y; }); var c = a.length >> 1; return a.length % 2 ? a[c] : (a[c - 1] + a[c]) / 2; };
+    // Candidate offsets, tried in this order and kept only if the still blocks' gravity, turned back
+    // to the first sample, agrees better (by over 0.05°) than with the earlier ones: the median over
+    // blocks where gravity stays fixed (two blocks at least: one block can be a plate turning
+    // slowly, and this sensor's noise lets a block pass that test by chance), the median over
+    // blocks turning under 2 °/s, and no offset at all. An offset of 1.6 °/s read from one such
+    // block once turned "up" by 38° over a 30 s squat set.
+    var cands = [], gbs = null, gbq = null;
+    if (B1.length >= 2) { gbs = [med(B1), med(B2), med(B3)]; if (Math.max(Math.abs(gbs[0]), Math.abs(gbs[1]), Math.abs(gbs[2])) <= 2) cands.push(gbs); }
+    if (Q1.length >= 2) { gbq = [med(Q1), med(Q2), med(Q3)]; cands.push(gbq); }
+    cands.push([0, 0, 0]);
+    // gyroscope-only orientation with one offset: quaternion per sample, "up" at the first sample as
+    // the mean of the still samples' gravity turned back there, and the mean angle (degrees) by
+    // which the still blocks' gravity vectors, so turned back, differ from that mean
+    function track(gb) {
+      var PW = new Float64Array(N), PX = new Float64Array(N), PY = new Float64Array(N), PZ = new Float64Array(N);
+      var pw = 1, px = 0, py = 0, pz = 0, u = [0, 0, 0], lim = any ? N : Math.min(N, Math.round(60 * fs)), V = [], bv = [0, 0, 0], bn = 0, bi = 0, k2;
+      for (k2 = 0; k2 < N; k2++) {
+        if (k2 > 0) {
+          var dt = t[k2] - t[k2 - 1]; if (dt > brk) dt = 0;
+          var o1 = ((gx[k2] + gx[k2 - 1]) / 2 - gb[0]) * D, o2 = ((gy[k2] + gy[k2 - 1]) / 2 - gb[1]) * D, o3 = ((gz[k2] + gz[k2 - 1]) / 2 - gb[2]) * D;
+          var on = Math.sqrt(o1 * o1 + o2 * o2 + o3 * o3), h = on * dt;
+          if (h > 1e-12 && h === h) {
+            var sh = Math.sin(h / 2) / on, cw = Math.cos(h / 2), cx = o1 * sh, cy = o2 * sh, cz = o3 * sh;
+            var tw = pw * cw - px * cx - py * cy - pz * cz, tx = pw * cx + px * cw + py * cz - pz * cy, ty = pw * cy - px * cz + py * cw + pz * cx, tz = pw * cz + px * cy - py * cx + pz * cw;
+            var tn = Math.sqrt(tw * tw + tx * tx + ty * ty + tz * tz); pw = tw / tn; px = tx / tn; py = ty / tn; pz = tz / tn;
+          }
+        }
+        PW[k2] = pw; PX[k2] = px; PY[k2] = py; PZ[k2] = pz;
+        if (any ? !mask[k2] : k2 >= lim) continue;
+        var b1 = ax[k2], b2 = ay[k2], b3 = az[k2]; if (b1 !== b1) continue;
+        var r1 = (1 - 2 * (py * py + pz * pz)) * b1 + 2 * (px * py - pw * pz) * b2 + 2 * (px * pz + pw * py) * b3;
+        var r2 = 2 * (px * py + pw * pz) * b1 + (1 - 2 * (px * px + pz * pz)) * b2 + 2 * (py * pz - pw * px) * b3;
+        var r3 = 2 * (px * pz - pw * py) * b1 + 2 * (py * pz + pw * px) * b2 + (1 - 2 * (px * px + py * py)) * b3;
+        u[0] += r1; u[1] += r2; u[2] += r3;
+        if (any) {
+          bv[0] += r1; bv[1] += r2; bv[2] += r3; bn++;
+          if (bi < blocks.length && k2 === blocks[bi] + m - 1) { V.push(bv); bv = [0, 0, 0]; bn = 0; bi++; }
         }
       }
-      PW[k] = pw; PX[k] = px; PY[k] = py; PZ[k] = pz;
-      if (any ? !mask[k] : k >= lim) continue;
-      var b1 = ax[k], b2 = ay[k], b3 = az[k]; if (b1 !== b1) continue;
-      u[0] += (1 - 2 * (py * py + pz * pz)) * b1 + 2 * (px * py - pw * pz) * b2 + 2 * (px * pz + pw * py) * b3;
-      u[1] += 2 * (px * py + pw * pz) * b1 + (1 - 2 * (px * px + pz * pz)) * b2 + 2 * (py * pz - pw * px) * b3;
-      u[2] += 2 * (px * pz - pw * py) * b1 + 2 * (py * pz + pw * px) * b2 + (1 - 2 * (px * px + py * py)) * b3;
+      var un = Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1, U = [u[0] / un, u[1] / un, u[2] / un], sp = 0;
+      V.forEach(function (v) { var vn = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1; sp += Math.acos(Math.max(-1, Math.min(1, (v[0] * U[0] + v[1] * U[1] + v[2] * U[2]) / vn))); });
+      return { pw: PW, px: PX, py: PY, pz: PZ, up0: U, spread: V.length ? sp / V.length * 180 / Math.PI : 0, gb: gb };
     }
-    var un = Math.sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]) || 1;
-    return (DS._ori[key] = { pw: PW, px: PX, py: PY, pz: PZ, up0: [u[0] / un, u[1] / un, u[2] / un], gb: gb, hasBias: gbn > 0, hasStill: any });
+    var best = null;
+    cands.forEach(function (c) { var r = track(c); if (!best || r.spread < best.spread - 0.05) best = r; });
+    best.hasBias = Math.max(Math.abs(best.gb[0]), Math.abs(best.gb[1]), Math.abs(best.gb[2])) > 0; best.hasStill = any;
+    best.cands = cands.map(function (c) { return c.map(function (x) { return Math.round(x * 100) / 100; }); });
+    return (DS._ori[key] = best);
   }
 
   /* Vertical velocity by integration between zero-velocity anchors, with the drift correction
@@ -1721,9 +1752,14 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
         up or slowing down it leans, so a still moment in the recording is always better. */
 
   function computeVelocity() {
-    VEL.info = null; VEL.contacts = null; VEL.flights = null; VEL.win = null; VEL.bar = null; VEL.sag = null; VEL.plate = null;
+    VEL.info = null; VEL.contacts = null; VEL.flights = null; VEL.win = null; VEL.bar = null; VEL.barWin = null; VEL.sag = null; VEL.plate = null;
     var vg = grp('Velocity'); if (!vg) return;
-    var A = grp('Acceleration').series, W = grp('Angular velocity').series, w = windowIdx(), i0 = w[0], i1 = w[1];
+    var A = grp('Acceleration').series, W = grp('Angular velocity').series, w = windowIdx(), W0 = w[0], W1 = w[1];
+    // Lifting: velocity and its zero anchors come from the whole recording, and the window only
+    // chooses which lifts to show. A window that starts after the last still moment before a rep
+    // would have no anchor there, and the error of its first anchor would be taken off the whole
+    // stretch before it as a constant, so the same rep was found or not depending on where A stood.
+    var barMode = AN.mode === 'bar', i0 = barMode ? 0 : W0, i1 = barMode ? DS.N - 1 : W1;
     var t = DS.t, D = Math.PI / 180, G = 9.80665, KP = 0.05, n = i1 - i0 + 1, brk = 1.5 / DS.fs;
     var up = vg.series[0].data, fwV = vg.series[1].data, sdV = vg.series[2].data, hz = vg.series[3].data;
     var dg = grp('Displacement'), dup = dg.series[0].data, fwD = dg.series[1].data, sdD = dg.series[2].data, dhz = dg.series[3].data;
@@ -1736,7 +1772,6 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     // Which way is "up" at the start of the window, and the gyroscope's own offset.
     // Neither is read from the first instants alone, because a start that is not truly still
     // (or sits in the middle of a run) would tip the whole vertical axis.
-    var barMode = AN.mode === 'bar';
     // 0. a sensor stuck on a plate sits off the bar axis: measure that distance from a plate spin with
     //    the bar at rest, and take the spin's share out of every sample (plateArm); needs the
     //    whole-recording orientation, so that comes first
@@ -1850,7 +1885,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var T = t[i1] - t[i0], ha = still.slice(), va = still.slice(), BA = null;
     if (barMode) {
       BA = barAnchors(n, wz, bn && bz > 0.5 ? bz : 1, mgs, stillK, m, vz, gxs, gys, gzs, i0);
-      if (VEL.rest && BA.anchors.indexOf(n - 1) < 0) BA.anchors.push(n - 1);
+      if (VEL.rest && BA.anchors.indexOf(W1 - i0) < 0) BA.anchors.push(W1 - i0);
       barCorrect(vx, BA); barCorrect(vy, BA); barCorrect(vz, BA);
       still = BA.anchors;
     } else {
@@ -1868,10 +1903,13 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     // outside the pinned span the vertical values are unanchored, so they are not shown
     var k0 = 0, k1 = n - 1;
     if (level && va.length >= 2) { k0 = va[0]; k1 = va[va.length - 1]; }
+    // Lifting: only the window is shown, with its displacement counted from A
+    var s0 = W0 - i0, s1 = W1 - i0, nw = s1 - s0 + 1, p0 = barMode ? pz[s0] : 0;
+    if (barMode) { k0 = s0; k1 = s1; }
 
     var info = { atRest: atRest, clipped: clipped, dur: T, rest: VEL.rest, level: level, flights: fl.length, still: still.length,
       takeoff: fl.map(function (j) { return vz[j.i0 - i0]; }),
-      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1], dEndH: 0 };
+      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1] - p0, dEndH: 0 };
     // Forward and Side: horizontal axes fixed for the whole window. "Motion" turns them so that
     // Forward is the direction along which the sensor moves most; "Sensor" keeps the direction
     // the sensor's X axis pointed at the start of the window.
@@ -1883,22 +1921,24 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       if (sx0 * Math.cos(phi) + sy0 * Math.sin(phi) < 0) phi += Math.PI;
     }
     var cph = Math.cos(phi), sph = Math.sin(phi);
-    var P3 = { i0: i0, n: n, vf: new Float64Array(n), vs: new Float64Array(n), vu: vz, pf: new Float64Array(n), ps: new Float64Array(n), pu: pz };
-    for (k = 0; k < n; k++) {
-      P3.vf[k] = cph * vx[k] + sph * vy[k]; P3.vs[k] = -sph * vx[k] + cph * vy[k];
-      P3.pf[k] = cph * px[k] + sph * py[k]; P3.ps[k] = -sph * px[k] + cph * py[k];
-      fwV[i0 + k] = P3.vf[k]; sdV[i0 + k] = P3.vs[k]; fwD[i0 + k] = P3.pf[k]; sdD[i0 + k] = P3.ps[k];
+    var sub = function (arr, off) { var o = new Float64Array(nw), q3; for (q3 = 0; q3 < nw; q3++) o[q3] = arr[s0 + q3] - (off || 0); return o; };
+    var P3 = { i0: W0, n: nw, vf: new Float64Array(nw), vs: new Float64Array(nw), vu: sub(vz), pf: new Float64Array(nw), ps: new Float64Array(nw), pu: sub(pz, p0) };
+    var hx0 = cph * px[s0] + sph * py[s0], hy0 = -sph * px[s0] + cph * py[s0];
+    for (k = s0; k <= s1; k++) {
+      P3.vf[k - s0] = cph * vx[k] + sph * vy[k]; P3.vs[k - s0] = -sph * vx[k] + cph * vy[k];
+      P3.pf[k - s0] = cph * px[k] + sph * py[k] - hx0; P3.ps[k - s0] = -sph * px[k] + cph * py[k] - hy0;
+      fwV[i0 + k] = P3.vf[k - s0]; sdV[i0 + k] = P3.vs[k - s0]; fwD[i0 + k] = P3.pf[k - s0]; sdD[i0 + k] = P3.ps[k - s0];
     }
     VEL.p3 = P3;
-    for (k = 0; k < n; k++) {
-      var h = Math.sqrt(vx[k] * vx[k] + vy[k] * vy[k]), ph = Math.sqrt(px[k] * px[k] + py[k] * py[k]);
+    for (k = s0; k <= s1; k++) {
+      var h = Math.sqrt(vx[k] * vx[k] + vy[k] * vy[k]), ph = Math.sqrt(P3.pf[k - s0] * P3.pf[k - s0] + P3.ps[k - s0] * P3.ps[k - s0]);
       hz[i0 + k] = h; dhz[i0 + k] = ph;
       if (h > info.peakH) info.peakH = h; if (ph > info.dH) info.dH = ph;
-      if (k === n - 1) { info.endH = h; info.dEndH = ph; }
+      if (k === s1) { info.endH = h; info.dEndH = ph; }
       if (k < k0 || k > k1) continue;
-      up[i0 + k] = vz[k]; dup[i0 + k] = pz[k];
+      up[i0 + k] = vz[k]; dup[i0 + k] = pz[k] - p0;
       if (vz[k] > info.peakUp) info.peakUp = vz[k]; if (vz[k] < info.peakDown) info.peakDown = vz[k];
-      if (pz[k] > info.dUp) info.dUp = pz[k]; if (pz[k] < info.dDown) info.dDown = pz[k];
+      if (pz[k] - p0 > info.dUp) info.dUp = pz[k] - p0; if (pz[k] - p0 < info.dDown) info.dDown = pz[k] - p0;
     }
     // lower-back running: Benson's published rule replaces the free-fall contacts when it can run
     VEL.method = 'fall';
@@ -1911,7 +1951,14 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       if (cc) { VEL.contacts = cc; VEL.flights = flightsFrom(cc); VEL.method = 'cal'; }
     }
     VEL.info = info;
-    VEL.bar = { i0: i0, n: n, vz: vz, pz: pz, wx: wx, wy: wy, wz: wz, gv: bn ? [bx, by, bz] : [0, 0, 1], bz: bn && bz > 0.5 ? bz : 1, falls: BA ? BA.falls : [], anchors: BA ? BA.anchors : [] };
+    // Lifting: the whole-recording sums, with the window's bounds in their indices (barReps reports
+    // the lifts whose rise starts inside the window; their descent may begin before A), and the
+    // window's own slice for the leg press. In the other modes the window is the whole.
+    var inW = function (k2) { return k2 >= s0 && k2 <= s1; };
+    VEL.bar = { i0: i0, n: n, w0: s0, w1: s1, vz: vz, pz: pz, wx: wx, wy: wy, wz: wz, gv: bn ? [bx, by, bz] : [0, 0, 1], bz: bn && bz > 0.5 ? bz : 1, falls: BA ? BA.falls : [], anchors: BA ? BA.anchors : [] };
+    VEL.barWin = { i0: W0, n: nw, w0: 0, w1: nw - 1, vz: sub(vz), pz: sub(pz, p0), wx: sub(wx), wy: sub(wy), wz: sub(wz), gv: VEL.bar.gv, bz: VEL.bar.bz,
+      falls: BA ? BA.falls.filter(function (f) { return f.e >= s0 && f.s <= s1; }).map(function (f) { return { s: Math.max(f.s, s0) - s0, e: Math.min(f.e, s1) - s0 }; }) : [],
+      anchors: BA ? BA.anchors.filter(inW).map(function (k2) { return k2 - s0; }) : [] };
   }
   /* ---------- lifting: sensor on a plate (lever arm) ----------
      A sensor stuck on a plate sits at a distance r from the bar axis. When the plate spins
@@ -2062,7 +2109,9 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     for (k = 0; k < n;) {
       if (Math.abs(sv[k] - 1) < 0.025 && sg[k] < 15) {
         var s2 = k; while (k < n && Math.abs(sv[k] - 1) < 0.025 && sg[k] < 15) k++;
-        if ((k - s2) / fs >= 0.5) for (q = s2 + (m >> 1); q < k; q += m) if (!strict[q]) cand.push({ k: q, sure: (k - s2) / fs >= 2 });
+        // a lifter standing with the bar for a second is at rest whatever the sum says: the sum
+        // drifts by up to 0.03 g when the accelerometer's offsets turn with the plate
+        if ((k - s2) / fs >= 0.5) for (q = s2 + (m >> 1); q < k; q += m) if (!strict[q]) cand.push({ k: q, sure: (k - s2) / fs >= 1 });
       } else k++;
     }
     cand.sort(function (a, b) { return a.k - b.k; });
@@ -2101,7 +2150,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var t = DS.t, i0 = B.i0, n = B.n, v = B.vz, p = B.pz, a = B.wz, G = 9.80665, fs = DS.fs, reps = [], k = 0, q;
     var load = parseFloat($('barLoad').value); if (!(load > 0)) load = null;
     var lift = AN.lift, ups = [], out = { reps: reps, load: load, lift: lift, still: VEL.info ? VEL.info.still : 0, skipped: 0, depthThr: null };
-    if (lift === 'lpss') return legPress(B, load, out);
+    if (lift === 'lpss') return legPress(VEL.barWin, load, out);
     // every upward phase of the bar
     while (k < n) {
       if (!(v[k] > 0.03)) { k++; continue; }
@@ -2114,6 +2163,8 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       for (q = s0; q <= e; q++) if (v[q] > pv) { pv = v[q]; ipv = q; }
       ups.push({ s: s0, e: e, T: t[i0 + e] - t[i0 + s0], rom: p[e] - p[s0], pv: pv, ipv: ipv });
     }
+    // the window chooses the lifts: those whose rise starts inside it (the descent may begin before A)
+    ups = ups.filter(function (u) { return u.s >= B.w0 && u.s <= B.w1; });
     // velocity, force and power over one upward stretch s..e
     function phase(s, e, ipv, pv) {
       var T = t[i0 + e] - t[i0 + s], rom = p[e] - p[s], pe = e, q2;
@@ -3149,7 +3200,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       '<p>Velocity: the page rebuilds the sensor’s orientation from the gyroscope, turns acceleration into the ground frame, removes gravity, and sums from the start of the window, where velocity is taken as zero. Wherever the sensor stands still (steady 1 g and hardly any rotation for a quarter of a second), velocity is reset to zero. With “Level ground” on, vertical velocity is also set to zero at the top of every flight and height to zero at every landing, which removes vertical drift in hops and running. Horizontal speed has no such reference while you move, because a steady lean and a steady acceleration look the same to the sensor. “Up” is vertical; “Horizontal” is speed along the ground in any direction. Displacement is that velocity summed once more: “Up” is height above the starting point, “Horizontal” is distance from it along the ground. Both drift, displacement fastest, so trust them over a second or two, not over a whole run.</p>' +
       '<p>Lifting mode is for a sensor fixed to a barbell. “Squat” counts each descent followed by a rise, and suits any lift that goes down first; “Jump squat” counts each countermovement and push that ends in a flight, and gives take-off velocity, flight time and jump height two ways (from the flight time and from the take-off velocity), with the bar held tight on the shoulders; “Snatch” follows the bar from the floor through the pull, the catch and the stand; “LPSS” (leg press, push and release) is for a sensor on the pad of a leg press that is pushed off and let fly, and draws the force profile of each push, but it does not measure a normal leg press where the feet stay on the pad; “Any lift” counts every upward movement. For the rise it reports mean velocity (range divided by time), mean propulsive velocity (up to the point where the bar slows faster than gravity alone would slow it), peak velocity, and velocity loss across the set. With the load entered, force is load × (acceleration + g) and power is force × velocity; the power profile of each rep is drawn against time, so you can see when in the rise the power is applied.</p>' +
       '<p>The sensor can also go on a plate. A plate spins on the sleeve, and a sensor on its face then swings round the bar axis, which would be summed as bar motion. Spin that plate by hand for two or three turns while the bar rests, before the set: the page measures the sensor’s distance from the axis from that spin and takes the plate’s turning out of every sample, so the velocities are those of the bar axis.</p>' +
-      '<p>For running with the sensor on the lower back, contact can be read three ways. “Original” (the default) is this page’s own free-fall rule on vertical acceleration. “Linear formula” corrects it with the stride time: contact = −15 ms + 0.367 × original contact + 0.203 × stride time, fitted on published photocell data; on runners left out of the fit, 76% of steps were within 20 ms, against 46% for the original rule, but it shrinks differences between athletes and is less certain outside 15 to 25 km/h. “Benson 2019” is a published method (Sensors 19, 1483) that uses the fore-aft acceleration. Tested on published photocell data at 15 to 25 km/h, resampled to this sensor’s limits, Benson’s read contact about 14 ms long at the median with 62% of steps within 20 ms, and the free-fall rule about 17 ms short with 47% within 20 ms. Benson’s failed to give a usable result on more trials (about one in six, against one in seventy), and it is meant for steady running, not for the first and last steps of a run.</p>' +
+      '<p>For running with the sensor on the lower back, contact can be read three ways. “Original” (the default) is this page’s own free-fall rule on vertical acceleration. “Linear formula” corrects it with the stride time: contact = −15 ms + 0.367 × original contact + 0.203 × stride time, fitted on published photocell data; on runners left out of the fit, 76% of steps were within 20 ms, against 46% for the original rule, but it shrinks differences between athletes and is less certain outside 15 to 25 km/h. “Benson 2019” is a published method (Sensors 19, 1483) that uses the fore-aft acceleration. Tested on published photocell data at 15 to 25 km/h, resampled to this sensor’s limits, Benson’s read contact about 14 ms long at the median with 59% of steps within 20 ms, and the free-fall rule about 9 ms short with 42% within 20 ms (both feet: 44%). Benson’s paired fewer of the steps (81% against 92%), it is meant for steady running, not for the first and last steps of a run, and its vertical peaks are taken at least 0.20 s apart (0.25 s in the published method) so that sprint steps are not merged.</p>' +
       '<p>Steps are counted from peaks in total acceleration above the dashed threshold, marked with triangles. With the sensor on the lower back, the unshaded stretch around each triangle is that step’s contact, also marked by a magenta bar under the trace; with it on the ankle, the bar alone marks the estimated contact. Contact and flight are read from the “Vertical” trace: acceleration turned into the ground frame, with gravity still in it, so standing reads 1 g and a body in the air about 0. Touchdown is the foot of the steep rise at landing. Toe-off is the final fall of the trace to half a g above the flight floor, timed on the unfiltered signal; a low-pass copy is used only to tell that fall apart from the ripple after push-off. That copy is the “Vertical 10 Hz” trace, and the dotted line is the level it is compared with. Flights are shaded grey. Jump height comes from the flight time, and RSI is height divided by the contact time before it. Against published photocell data for running at 15 to 25 km/h (Lubrano et al., 2026), this lower-back rule read contact about 17 ms short at the median, with half of the steps within 21 ms; differences between steps, and between sessions with the same mounting, are more reliable than the absolute value.</p>' +
       '<p>The app stamps samples in bursts, as they arrive over Bluetooth. This page spaces them evenly at the sensor’s rate instead: ' + fmtRate(DS.fs) + ', one sample every ' + step + '. Markers snap to samples, so a time between two markers can be off by up to ' + step + '.</p>';
 

@@ -306,7 +306,7 @@
      - which way is forwards: the direction of travel when the window contains a still moment,
        otherwise the direction in which the trunk is braked before mid-stance and pushed after. */
 
-  function bensonContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored) {
+  function bensonContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored, forceTh) {
     var fs = DS.fs, t = DS.t, k, i;
     var un = Math.sqrt(ub[0] * ub[0] + ub[1] * ub[1] + ub[2] * ub[2]); if (!un) return null;
     var u = [ub[0] / un, ub[1] / un, ub[2] / un], tt = Math.abs(u[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], d = tt[0] * u[0] + tt[1] * u[1] + tt[2] * u[2];
@@ -319,12 +319,16 @@
       vt[k] = a * u[0] + b * u[1] + c * u[2]; h1[k] = a * e1[0] + b * e1[1] + c * e1[2]; h2[k] = a * e2[0] + b * e2[1] + c * e2[2];
     }
     vt = lowpass4(vt, 10, fs); h1 = lowpass4(h1, 10, fs); h2 = lowpass4(h2, 10, fs);
-    var P = peaksApart(vt, Math.max(1, Math.round(0.25 * fs)), 1.5);
+    // 0.20 s, not Benson's 0.25 s: at a sprint step time of 222-241 ms the published spacing drops
+    // every other step and the contacts come out as long as the step (checked 2026-12-17, algorithms 4c)
+    var minGap = bensonContacts.minGap || 0.20;
+    var P = peaksApart(vt, Math.max(1, Math.round(minGap * fs)), 1.5);
     if (P.length < 3) return null;
     var gaps = [], q; for (k = 1; k < P.length; k++) gaps.push(P[k] - P[k - 1]);
     gaps.sort(function (x, y) { return x - y; });
-    var L = gaps[gaps.length >> 1], half = L >> 1, best = null, th, c1, s1;
-    for (var deg = 0; deg < 180; deg += 5) {
+    var L = gaps[gaps.length >> 1], half = L >> 1, best = null, th, c1, s1, scores = [];
+    if (forceTh != null) best = { score: NaN, th: forceTh };
+    for (var deg = 0; forceTh == null && deg < 180; deg += 5) {
       th = deg * Math.PI / 180; c1 = Math.cos(th); s1 = Math.sin(th);
       var sum = 0, cnt = 0;
       for (k = 1; k < P.length; k++) {
@@ -337,6 +341,7 @@
         for (q = 0; q < len; q++) { var x0 = c1 * h1[pa - half + q] + s1 * h2[pa - half + q] - m0, x1 = c1 * h1[pb - half + q] + s1 * h2[pb - half + q] - m1; s00 += x0 * x0; s11 += x1 * x1; s01 += x0 * x1; }
         if (s00 > 0 && s11 > 0) { sum += s01 / Math.sqrt(s00 * s11); cnt++; }
       }
+      scores.push([deg, cnt ? sum / cnt : null]);
       if (cnt && (best == null || sum / cnt > best.score)) best = { score: sum / cnt, th: th };
     }
     if (!best) return null;
@@ -365,5 +370,7 @@
       out.push(c);
     });
     bensonContacts.info = { steps: P.length, axisScore: best.score, sign: how };
+    // debug build only: keep what the probe needs to rerun with another axis
+    if (bensonContacts.debug) bensonContacts.last = { args: [i0, n, ax, ay, az, ub, Q, vx, vy, anchored], th: best.th, deg: best.th * 180 / Math.PI, scores: scores, sgn: sgn, how: how, ap: ap, vt: vt, h1: h1, h2: h2, P: P, i0: i0, res: res };
     return out;
   }

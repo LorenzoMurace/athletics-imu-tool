@@ -279,6 +279,18 @@ async def case_squats(P, c):
         truth(c, f + ': squats found', len(b['reps']), 2, 0)      # every set had exactly 2 reps
         gold(c, f + ' mean (m/s)', [round(r['mean'], 3) for r in b['reps']], 0.02)
         gold(c, f + ' depth (m)', [round(r['depth'], 3) for r in b['reps']], 0.02)
+        if f == 'squat_a_5.txt':
+            # the same two reps whatever the window, as long as it holds the start of their rises
+            # (14.5 s: inside the first descent; the lift was found or lost with the window start before 2026-12-16)
+            depths = [round(r['depth'], 2) for r in b['reps']]
+            for a, z in [(5, 30), (10, 27), (14.5, 27), (15, 23)]:
+                await P.pg.evaluate('window.__viewer.set(%s, %s)' % (a, z))
+                await P.pg.wait_for_timeout(250)
+                b2 = (await P.state())['an']['bar']
+                truth(c, f + ': same reps with the window %s-%s s' % (a, z), len(b2['reps']), 2, 0)
+                truth(c, f + ': same depths with the window %s-%s s' % (a, z), [round(r['depth'], 2) for r in b2['reps']] == depths, True, 0)
+            await P.pg.evaluate('window.__viewer.set(null, null)')
+            await P.pg.wait_for_timeout(250)
 
 
 async def case_run_lower_back(P, c):

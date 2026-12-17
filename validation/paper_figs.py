@@ -129,34 +129,45 @@ def fig1():
 
 
 def fig2():
+    """(a) contact-time error by speed; (b) error of the change between two trials of one runner."""
     D = json.load(open(os.path.join(HERE, 'work', 'paper_stats.json')))['errors']
     # the third series comes from validation/threshold_sensitivity.py (level fixed at 0 g)
     D['lb_fixed0_R'] = json.load(open(os.path.join(HERE, 'work', 'threshold_sensitivity.json')))['fixed 0.0 g']['R']['errors']
+    C = json.load(open(os.path.join(HERE, 'work', 'change_between_trials.json')))
     rules = [('ankle', 'Ankle', '#ffffff'), ('lb_freefall_R', 'Lower back, adaptive $T$', '#c9c9c9'), ('lb_fixed0_R', 'Lower back, $T$ = 0 g', '#7fa6d1')]
+    rules_b = [('ankle', 'Ankle', '#ffffff'), ('lb_freefall_both', 'Lower back, both feet', '#c9c9c9')]
     speeds = [('v15', '15'), ('v20', '20'), ('v25', '25')]
-    fig = plt.figure(figsize=(W, 2.3))
-    ax = fig.add_axes([0.135, 0.165, 0.85, 0.645])
-    ax.axhspan(-20, 20, color='#f0f0f0', lw=0)
-    ax.axhline(0, color=INK, lw=0.6)
-    w = 0.24
-    for si, (v, _) in enumerate(speeds):
-        for ri, (key, lab, col) in enumerate(rules):
-            e = np.array([r['e'] for r in D[key] if r['v'] == v])
-            x = si + (ri - 1) * (w + 0.03)
-            bp = ax.boxplot([e], positions=[x], widths=w, whis=(2.5, 97.5), showfliers=False, patch_artist=True,
-                            medianprops=dict(color=INK, lw=1.2), boxprops=dict(fc=col, ec=INK, lw=0.6),
-                            whiskerprops=dict(color=INK, lw=0.6), capprops=dict(color=INK, lw=0.6))
-            ax.text(x, -86, '%d' % len(e), ha='center', va='bottom', fontsize=8, color='#333333')
-    ax.text(-0.49, -86, 'n', ha='left', va='bottom', fontsize=8, color='#333333', style='italic')
-    ax.set_xticks(range(3)); ax.set_xticklabels([s for _, s in speeds])
-    ax.set_xlim(-0.5, 2.5); ax.set_ylim(-90, 62)
-    ax.set_yticks([-80, -60, -40, -20, 0, 20, 40, 60])
-    ax.set_xlabel('Running speed (km/h)', labelpad=1); ax.set_ylabel('Contact-time error (ms)', labelpad=2)
-    ax.tick_params(length=2.5, pad=2)
-    for s in ('top', 'right'): ax.spines[s].set_visible(False)
-    h = [plt.Rectangle((0, 0), 1, 1, fc=c, ec=INK, lw=0.6) for _, _, c in rules]
-    fig.legend(h, [l.replace('\n', ' ') for _, l, _ in rules], loc='upper center', ncol=2, fontsize=8, frameon=False,
-               handlelength=1.1, columnspacing=1.2, handletextpad=0.4, labelspacing=0.2, bbox_to_anchor=(0.56, 1.0))
+    H = 4.95
+    fig = plt.figure(figsize=(W, H))
+    box = dict(whis=(2.5, 97.5), showfliers=False, patch_artist=True, medianprops=dict(color=INK, lw=1.2),
+               whiskerprops=dict(color=INK, lw=0.6), capprops=dict(color=INK, lw=0.6))
+
+    def panel(ax, series, ylo, yhi, yticks, ylabel, letter):
+        ax.axhspan(-20, 20, color='#f0f0f0', lw=0)
+        ax.axhline(0, color=INK, lw=0.6)
+        k = len(series); w = 0.24 if k == 3 else 0.30
+        for si in range(3):
+            for ri, (key, lab, col, data) in enumerate([(a, b, c, d) for a, b, c, d in series]):
+                e = np.array(data[si])
+                x = si + (ri - (k - 1) / 2) * (w + 0.05)
+                ax.boxplot([e], positions=[x], widths=w, boxprops=dict(fc=col, ec=INK, lw=0.6), **box)
+                ax.text(x, ylo + 2, '%d' % len(e), ha='center', va='bottom', fontsize=8, color='#333333')
+        ax.text(-0.49, ylo + 2, 'n', ha='left', va='bottom', fontsize=8, color='#333333', style='italic')
+        ax.set_xticks(range(3)); ax.set_xticklabels([s for _, s in speeds])
+        ax.set_xlim(-0.5, 2.5); ax.set_ylim(ylo, yhi); ax.set_yticks(yticks)
+        ax.set_xlabel('Running speed (km/h)', labelpad=1); ax.set_ylabel(ylabel, labelpad=2)
+        ax.tick_params(length=2.5, pad=2)
+        for sp in ('top', 'right'): ax.spines[sp].set_visible(False)
+        ax.text(-0.02, 1.02, letter, transform=ax.transAxes, fontsize=8, fontweight='bold', ha='right', va='bottom')
+        h = [plt.Rectangle((0, 0), 1, 1, fc=c, ec=INK, lw=0.6) for _, _, c, _ in series]
+        ax.legend(h, [l for _, l, _, _ in series], loc='upper left', bbox_to_anchor=(0.0, 1.17), ncol=2, fontsize=8, frameon=False,
+                  handlelength=1.1, columnspacing=1.0, handletextpad=0.4, labelspacing=0.2)
+
+    sa = [(key, lab, col, [[r['e'] for r in D[key] if r['v'] == v] for v, _ in speeds]) for key, lab, col in rules]
+    sb = [(key, lab, col, [C['%s/median/same runner/%s' % (key, v)]['diffs'] for v, _ in speeds]) for key, lab, col in rules_b]
+    ha = 1.85 / H; hb = 1.62 / H
+    panel(fig.add_axes([0.135, 1 - 0.34 / H - ha, 0.85, ha]), sa, -90, 62, [-80, -60, -40, -20, 0, 20, 40, 60], 'Contact-time error (ms)', '(a)')
+    panel(fig.add_axes([0.135, 0.40 / H, 0.85, hb]), sb, -62, 62, [-60, -40, -20, 0, 20, 40, 60], 'Error of the change (ms)', '(b)')
     fig.savefig(os.path.join(OUT, 'fig2.png'), dpi=500)
     print('fig2 written')
 

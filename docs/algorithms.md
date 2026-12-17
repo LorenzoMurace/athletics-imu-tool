@@ -40,9 +40,16 @@ Why: the maintainer objected to “average the first 10 s” (“I will be movin
 window start used to tip the vertical axis (contact times changed by ~27 ms with the window
 start; after the fix ~1 ms).
 
-**Gyroscope offset**: median over still blocks where gravity also stays fixed in the sensor
-(first-half minus second-half mean acceleration < 0.004 g on every axis), so a slowly rolling bar
-or a swaying body is not mistaken for rest; discarded if any axis exceeds 2 °/s.
+**Gyroscope offset**: three candidates, kept in this order unless a later one makes the still
+blocks’ gravity, turned back to the first sample, agree better by more than 0.05° (mean angle to
+their mean): the median over still blocks where gravity also stays fixed in the sensor (first-half
+minus second-half mean acceleration < 0.004 g on every axis, at least two such blocks, no axis
+over 2 °/s), the median over still blocks turning under 2 °/s on every axis (at least two), and no
+offset. The agreement check is what makes it safe: on this sensor (rest noise 0.01–0.02 g per
+sample) the fixed-gravity test is passed by chance, and the one block that passed it in
+`squat_a_5.txt` was the plate turning at 1.6 °/s; that offset turned “up” by 38° over the 30 s set
+and the reps were lost. The check exposes the chosen offset and the agreement as `spread`
+(degrees) in the test hook.
 
 **Within the window (`computeVelocity`)**: orientation starts from “up” at the window start and is
 tracked with a Mahony-style filter (gain KP = 0.05) that gently pulls toward the measured gravity.
@@ -55,8 +62,11 @@ Each acceleration sample is rotated into the ground frame; subtracting gravity g
   zero; the error between anchors is removed linearly (`pinned`).
 - **Level ground** (default on, Steps/Jumps): vertical velocity is pinned to zero at the middle of
   every flight (apex) and vertical position at landings.
-- **End at rest** (option): treat the last sample as still.
-- Bar mode uses its own anchors (section 8).
+- **End at rest** (option): treat the last sample as still (Lifting: the window’s last sample).
+- Lifting uses its own anchors (section 8) and sums the **whole recording**, not the window: the
+  window only chooses which lifts are shown (section 9). A window that started after the last
+  still moment before a rep had no anchor there, and the error of its first anchor was taken off
+  the stretch before it as a constant, so the same rep was found or lost with the window start.
 - Validated on a synthetic jump: peak up 1.95 vs 1.96 m/s, displacement 0.788 vs 0.785 m
   (regression case `velocity`).
 - Horizontal velocity is rough: gravity leaking through a 1° tilt error adds ~0.17 m/s² of fake
@@ -98,12 +108,33 @@ be closer. Kept as a separate button, not the default.
 ### 4c. Benson 2019 (`bensonContacts`, `bensonCore`)
 
 Ported from the REID MATLAB adaptation (GPL-3.0) of Benson et al., Sensors 19:1483. 10 Hz
-4th-order zero-phase low-pass; vertical peaks ≥ 1.5 g, ≥ 0.25 s apart; touchdown = braking minimum
+4th-order zero-phase low-pass; vertical peaks ≥ 1.5 g, ≥ 0.20 s apart (0.25 s in the published
+code; 0.20 s since 2026-12-17, see below); touchdown = braking minimum
 of fore-aft acceleration between peaks (rank rule); toe-off = earlier minimum ≥ 0.1 s after the
 previous contact, else jerk peak. The page finds the fore-aft axis itself: the horizontal
 direction whose pattern repeats each step (5° search); sign from travel direction if anchored,
 else braking-before/push-after (88% correct). Unstable on the maintainer's waistband run (175–315 ms):
 small fore-aft signal (±0.5 g), several braking dips per step, side-to-side wobble.
+
+**Why it fails on sprints (checked 2026-12-17).** On the sled sprints it returns 21–24 contacts of
+220–277 ms where the free-fall rule finds 31–38 of 130–165 ms. The cause is not the fore-aft axis:
+the axis search gives 90–100° on every setting for subject 1 (a clean, step-repeating trace; the
+perpendicular alternates), and forcing any axis from 0° to 165° at the published spacing gives the
+same step-long contacts (median 220–275 ms). The cause is the published minimum spacing of the
+vertical peaks, 0.25 s, sized for running at up to 4 steps/s: at a sprint step time of 222–241 ms
+every other step is dropped, each interval then holds two braking dips, the rank rule takes one as
+touchdown and the "latest earlier minimum" rule takes the other step's dip as toe-off, so contact ≈
+step time. With the spacing at 0.20 s (debug build: `__viewer.benson(th, minGap)`) the port finds
+every step (all seven sprints: 30–36 contacts against the free-fall rule's 31–37 for athlete A,
+19–25 against 20–26 for B) with per-sprint median contacts within −24 to +42 ms of the free-fall
+rule's, touchdown 10–29 ms earlier, toe-off within ±29 ms, IQR 70–94 ms against 32–46 (A). Even then its touchdown sits on a shallow
+dip: on a sled sprint there is little braking at landing, so the method's premise is weak. Decision (2026-12-17, maintainer): the shipped port uses 0.20 s. On the dataset (15–25 km/h,
+step time ≥ 0.26 s) this changes 28 of 135 trials slightly and the figures not at all in substance:
+right foot median +14 ms (was +15), IQR 29 (was 33), 59% within 20 ms (was 57%), 131 of 135 trials
+paired (was 135; four sequences now hold a double detection). The port remains a published
+comparison for steady running, not the sprint rule. Debug-build hooks: `bensonContacts(..., forceTh)` and `__viewer.benson(th, minGap)` rerun
+the port with a forced fore-aft angle and peak spacing and return its signals (`ap`, `vt`, `h1`,
+`h2`, `P`, `res`); `bensonContacts.debug` is set only on the `__viewer` line that `build.py` strips.
 
 ## 5. Steps, ankle (`sagittalGyro`, `ankleStrides`)
 
@@ -149,7 +180,9 @@ A bar moving at constant speed also reads 1 g, so bar mode is stricter:
 - **Consistency guard**: a candidate is accepted only if the velocity summed since the last
   accepted anchor is small (< min(0.35, 0.08 + 0.03 × Δt) m/s), or if an impact (free fall
   ≥ 0.12 s, total < 0.45 g at 10 Hz) lies between them. Long quiet stretches (≥ 3 strict blocks
-  or ≥ 2 s loose) are always accepted. Four or more rejected candidates that agree with each other
+  or ≥ 1 s loose; 2 s before 2026-12-16) are always accepted: a lifter standing with the bar for a
+  second is at rest whatever the sum says, and the sum drifts by up to 0.03 g when the
+  accelerometer’s offsets turn with the plate. Four or more rejected candidates that agree with each other
   for 2 s are accepted together (the sum went wrong earlier, e.g. re-racking).
 - **Correction**: between anchors the error is removed linearly, except across an impact, where
   it is placed at the landing (weighted by fall duration, over 0.25 s), because sharp landings
@@ -193,7 +226,8 @@ sensor is taken to be on the axis, which the note then says.
 
 ## 9. Bar: Squat, Snatch, Any lift (`barReps`, `powerSvg`)
 
-Upward phases: velocity > 0.03 m/s, extended to where it falls below 0.01 m/s.
+Upward phases: velocity > 0.03 m/s, extended to where it falls below 0.01 m/s, over the whole
+recording; the window keeps those whose rise starts inside it (the descent may begin before A).
 For each lift, `phase()` gives: mean velocity (range / time), mean propulsive velocity (up to
 where the bar first decelerates faster than gravity), peak velocity, time to peak, range, peak
 acceleration, and with the load: force = load × g × (vertical acc in g), power = force × velocity,
@@ -213,7 +247,8 @@ adjustable (−/+ in 5 cm, Auto = half the deepest descent, min 10 cm). Auto als
 slower than 35% of the best peak, and sink-and-stand after a landing unless ≥ 50% of the best.
 **Bar off the shoulders**: if free fall starts during the rise, the bar left the shoulders through
 its own speed (not a jump squat — corrected by the maintainer); the rise ends there and the off time
-is reported. Tuned on 8 real recordings: exactly 2 reps found in each (count known).
+is reported. Tuned on 8 real recordings: exactly 2 reps found in each (count known); a ninth
+(`squat_a_5.txt`, 105 kg) checks that the window start does not change the result.
 
 **Snatch**: an upward phase ≥ 45 cm with peak ≥ 0.9 m/s from the bar at rest. Peak height = top
 of the pull; catch = first low point after the top that the bar then rises from by ≥ 4 cm; drop =

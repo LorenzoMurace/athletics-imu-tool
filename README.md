@@ -85,7 +85,7 @@ sample/                   the recording shown when the page first opens
 tests/                    Node tests for the readers; browser regression suite; simulated recordings
 validation/               accuracy against the Lubrano et al. photocell dataset
 docs/                     architecture, algorithms, validation, file formats, hardware, decisions, roadmap
-data/                     your own recordings go in data/private/ (git-ignored)
+data/                     data/examples/ (ten tracked example recordings); your own go in data/private/ (git-ignored)
 ```
 
 ## Development
@@ -112,6 +112,30 @@ known answers and golden values on real recordings when they are present. `CLAUD
   documented in [`docs/algorithms.md`](docs/algorithms.md).
 - Validation data: Lubrano et al., J. Biomech. 206 (2026) 113539,
   https://github.com/MyriamLubrano/Running_IMU (MIT licence).
+
+## Example recordings
+
+`data/examples/` holds ten real recordings made with the sensor in the training sessions of two
+amateur athletes (file names and contents carry no personal data), one per function of the page. Open [`interface.html`](interface.html) in the browser, press **Open file**, choose a file,
+then pick the mode and placement listed below; the analysis, the per-rep or per-step table and
+the plots appear at once. In a training session the same files are produced by the Start and
+Stop buttons.
+
+| File | What it is | Mode and placement | What to look at |
+|---|---|---|---|
+| `sled_sprint_lower_back_unloaded.txt` | sled sprint from a four-point start, no load, sensor taped at the sacrum | Steps, Lower back | 33 contacts: contact, flight and step time along the sprint, step rate, estimated speed and length. Compare the Original rule with Benson 2019; move the level `T` to see its effect |
+| `sled_sprint_lower_back_10kg.txt` | the same athlete with 10 kg on the sled | Steps, Lower back | 37 contacts; open it after the unloaded sprint to compare the two sets |
+| `run_lower_back.txt` | an easy run, sensor at the sacrum, with nine Bluetooth dropouts | Steps, Lower back | the gaps shaded on the time axis and skipped by the rules; Original, Linear formula and Benson 2019 on steady running |
+| `bounds_lower_back.txt` | alternate single-leg bounds | Jumps | nine flights of 0.34–0.57 s with contact and reactive strength index; two dropouts |
+| `strides_ankle.txt` | running strides with the sensor above the lateral malleolus | Steps, Ankle | five contacts of 210–290 ms, swing time and stride rate from one leg; the sagittal axis found from the recording |
+| `skipping_drill_thigh.txt` | a rapidity drill (skipping) with the sensor on the thigh | Steps, Thigh | cycle rate, range of motion and knee lift per cycle, the cycles that fail the checks |
+| `squat_105kg_plate.txt` | back squat, two repetitions at 105 kg, sensor on a plate spun by hand before the set | Lifting, Squat, load 105 | two reps of 53 cm with mean, propulsive and peak velocity; the plate spin measured from the hand turns and removed; the window markers A and B choose the reps |
+| `snatch_60kg.txt` | a deadlift followed by two snatches at 60 kg, sensor on the bar | Lifting, Snatch, load 60 | three lifts found, the deadlift and the two snatches, the snatches with pull height, drop and catch height and a peak velocity of 2.3–2.7 m/s against 2.0–2.2 m/s for the deadlift |
+| `legpress_ankle.txt` | leg press, push and release, sensor on the ankle | Lifting, LPSS | the sensor turns up to 340 °/s, so the page warns that force is unreliable at this placement |
+| `legpress_thigh.txt` | the same exercise with the sensor on the thigh | Lifting, LPSS | push time, release speed, force profile and air time of the sled |
+
+The embedded sample (loaded when the page opens) is a sensor at rest; the files above are what
+the page is for. `data/README.md` lists them with what is known about each.
 
 ## Data format
 

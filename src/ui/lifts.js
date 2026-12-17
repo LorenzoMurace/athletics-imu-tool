@@ -128,7 +128,9 @@
     for (k = 0; k < n;) {
       if (Math.abs(sv[k] - 1) < 0.025 && sg[k] < 15) {
         var s2 = k; while (k < n && Math.abs(sv[k] - 1) < 0.025 && sg[k] < 15) k++;
-        if ((k - s2) / fs >= 0.5) for (q = s2 + (m >> 1); q < k; q += m) if (!strict[q]) cand.push({ k: q, sure: (k - s2) / fs >= 2 });
+        // a lifter standing with the bar for a second is at rest whatever the sum says: the sum
+        // drifts by up to 0.03 g when the accelerometer's offsets turn with the plate
+        if ((k - s2) / fs >= 0.5) for (q = s2 + (m >> 1); q < k; q += m) if (!strict[q]) cand.push({ k: q, sure: (k - s2) / fs >= 1 });
       } else k++;
     }
     cand.sort(function (a, b) { return a.k - b.k; });
@@ -167,7 +169,7 @@
     var t = DS.t, i0 = B.i0, n = B.n, v = B.vz, p = B.pz, a = B.wz, G = 9.80665, fs = DS.fs, reps = [], k = 0, q;
     var load = parseFloat($('barLoad').value); if (!(load > 0)) load = null;
     var lift = AN.lift, ups = [], out = { reps: reps, load: load, lift: lift, still: VEL.info ? VEL.info.still : 0, skipped: 0, depthThr: null };
-    if (lift === 'lpss') return legPress(B, load, out);
+    if (lift === 'lpss') return legPress(VEL.barWin, load, out);
     // every upward phase of the bar
     while (k < n) {
       if (!(v[k] > 0.03)) { k++; continue; }
@@ -180,6 +182,8 @@
       for (q = s0; q <= e; q++) if (v[q] > pv) { pv = v[q]; ipv = q; }
       ups.push({ s: s0, e: e, T: t[i0 + e] - t[i0 + s0], rom: p[e] - p[s0], pv: pv, ipv: ipv });
     }
+    // the window chooses the lifts: those whose rise starts inside it (the descent may begin before A)
+    ups = ups.filter(function (u) { return u.s >= B.w0 && u.s <= B.w1; });
     // velocity, force and power over one upward stretch s..e
     function phase(s, e, ipv, pv) {
       var T = t[i0 + e] - t[i0 + s], rom = p[e] - p[s], pe = e, q2;

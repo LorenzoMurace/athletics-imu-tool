@@ -34,5 +34,5 @@ for name, kind, p in variants:
     RR, RL, used, n, amb = rows_joint(path); os.remove(path)
     s = boot(RR); sp = by_speed(RR); tv = np.array(list(Ts.values()))
     print('%-28s T median %.2f [%.2f, %.2f]  n %3d (%2.0f%%)  median %+6.1f  IQR %5.1f  within20 %4.1f%%  within-trial IQR %4.1f  by speed %s' % (
-        name, np.median(tv), np.percentile(tv, 5), np.percentile(tv, 95), s['n'], 100.0 * s['n'] / ref_count('lb', 'R'), s['median'][0], s['iqr'][0], s['within20'][0], s['within_trial_iqr'],
+        name, np.median(tv), np.percentile(tv, 5), np.percentile(tv, 95), s['n'], 100.0 * s['n'] / used['cov']['R'][1], s['median'][0], s['iqr'][0], s['within20'][0], s['within_trial_iqr'],
         ' / '.join('%+.0f' % d['median'] for d in sp.values())))

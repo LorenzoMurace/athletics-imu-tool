@@ -129,7 +129,7 @@ def main():
         for side, R in (('R', RR), ('L', RL)):
             s = boot(R)
             sp = by_speed(R)
-            row[side] = dict(n=s['n'], coverage=100.0 * s['n'] / ref_count('lb', side), median=s['median'], iqr=s['iqr'], within20=s['within20'],
+            row[side] = dict(n=s['n'], coverage=100.0 * s['n'] / used['cov'][side][1], median=s['median'], iqr=s['iqr'], within20=s['within20'],
                              within_trial_iqr=s['within_trial_iqr'], between_trial_iqr=s['between_trial_iqr'],
                              speed={v: d['median'] for v, d in sp.items()})
             print('%-12s %s  n %3d (%2.0f%%)  median %+6.1f [%+6.1f, %+6.1f]  IQR %5.1f [%4.1f, %4.1f]  within20 %4.1f%%  within-trial IQR %4.1f  by speed %s'

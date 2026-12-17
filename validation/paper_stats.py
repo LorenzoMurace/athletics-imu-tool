@@ -17,7 +17,8 @@ The linear formula is scored out of sample only: folds are blocks of 12 consecut
 """
 import collections, json, os
 import numpy as np
-from score import rows, cv, align, HERE, META
+from score import cv, HERE, META
+from pairing import pair_lb, pair_sh
 
 W = os.path.join(HERE, 'work')
 RNG = np.random.default_rng(2027)
@@ -147,9 +148,16 @@ out = {}
 errors = {}   # per-step errors for the figure
 
 
-def add(name, R, tag, side, note=''):
+def rows_joint(path):
+    """Lower back, both feet paired by order (pairing.pair_lb). Returns rows R, rows L, trials
+    paired per foot, trials, trials whose foot order was ambiguous; kept for the level scripts."""
+    RR, RL, cov, info = pair_lb(path)
+    return RR, RL, {'R': info['aligned'], 'L': info['aligned'], 'cov': cov}, info['trials'], info['ambiguous_order']
+
+
+def add(name, R, tag, side, note='', denom=None):
     s = boot(R)
-    s['ref_stances'] = ref_count(tag, side)
+    s['ref_stances'] = denom or ref_count(tag, side)
     s['detected_pct'] = 100.0 * s['n'] / s['ref_stances']
     s['speed'] = by_speed(R)
     out[name] = s
@@ -162,19 +170,20 @@ def add(name, R, tag, side, note=''):
 
 if __name__ == '__main__':
     # ankle (right shank sensor, right foot)
-    R, u, n = rows(os.path.join(W, 'results_sh_leg.json'), False)
-    add('ankle', R, 'sh', 'R')
+    R, covS, infoS = pair_sh(os.path.join(W, 'results_sh_leg.json'))
+    print('ankle: %d of %d trials paired (%d with fewer than two contacts or stances)' % (infoS['aligned'], infoS['trials'], len(infoS['no_reference'])))
+    out['ankle_pairing'] = dict(paired=infoS['aligned'], trials=infoS['trials'], too_few=len(infoS['no_reference']))
+    add('ankle', R, 'sh', 'R', denom=covS[1])
 
     # lower back, free fall
     P = os.path.join(W, 'results_lb_fall.json')
-    RR, RL, used, n, amb = rows_joint(P)
-    print('free fall: trials aligned R %d, L %d of %d; parity decided only by the tie-break in %d' % (used['R'], used['L'], n, amb))
-    out['lb_alignment'] = dict(R=used['R'], L=used['L'], trials=n, tie_break=amb)
-    add('lb_freefall_R', RR, 'lb', 'R')
-    add('lb_freefall_L', RL, 'lb', 'L')
-    add('lb_freefall_both', RR + RL, 'lb', 'R')
-    out['lb_freefall_both']['ref_stances'] = ref_count('lb', 'R') + ref_count('lb', 'L')
-    out['lb_freefall_both']['detected_pct'] = 100.0 * out['lb_freefall_both']['n'] / out['lb_freefall_both']['ref_stances']
+    RR, RL, cov, info = pair_lb(P)
+    print('free fall: %d of %d trials paired (%d broken), left reference unusable in %d, foot order ambiguous in %d, stride misfit median %.0f ms'
+          % (info['aligned'], info['trials'], len(info['broken']), info['left_unusable'], info['ambiguous_order'], 1000 * np.median(info['misfit'])))
+    out['lb_pairing'] = dict(paired=info['aligned'], trials=info['trials'], broken=len(info['broken']), left_unusable=info['left_unusable'], ambiguous_order=info['ambiguous_order'], misfit_median_ms=float(1000 * np.median(info['misfit'])))
+    add('lb_freefall_R', RR, 'lb', 'R', denom=cov['R'][1])
+    add('lb_freefall_L', RL, 'lb', 'L', denom=cov['L'][1])
+    add('lb_freefall_both', RR + RL, 'lb', 'R', denom=cov['R'][1] + cov['L'][1])
 
     # lower back, linear formula: cross-validated on right-foot steps
     Rcv, wmean = cv(RR, ['est', 'stride'])
@@ -206,11 +215,11 @@ if __name__ == '__main__':
     # lower back, Benson 2019 port
     PB = os.path.join(W, 'results_lb_benson.json')
     if os.path.exists(PB):
-        RB, RBL, usedB, n, ambB = rows_joint(PB)
-        print('Benson: trials aligned R %d, L %d of %d' % (usedB['R'], usedB['L'], n))
-        out['lb_benson_alignment'] = dict(R=usedB['R'], L=usedB['L'], trials=n)
-        add('lb_benson_R', RB, 'lb', 'R')
-        add('lb_benson_L', RBL, 'lb', 'L')
+        RB, RBL, covB, infoB = pair_lb(PB)
+        print('Benson: %d of %d trials paired (%d broken)' % (infoB['aligned'], infoB['trials'], len(infoB['broken'])))
+        out['lb_benson_pairing'] = dict(paired=infoB['aligned'], trials=infoB['trials'], broken=len(infoB['broken']))
+        add('lb_benson_R', RB, 'lb', 'R', denom=covB['R'][1])
+        add('lb_benson_L', RBL, 'lb', 'L', denom=covB['L'][1])
 
     # split-half repeatability of the free-fall error within a trial (first vs second half of its steps)
     by = collections.defaultdict(list)

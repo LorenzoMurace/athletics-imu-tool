@@ -58,6 +58,9 @@ Validation against the published running dataset: see `validation/README.md` (ne
    “Original”; “up” is computed from still moments anywhere in the recording.
 8. **Privacy:** `data/private/` holds recordings of real people and a copyrighted paper. It is
    git-ignored. Never move it into a tracked folder, publish it, or paste its contents into issues.
+   The only tracked recordings are the ten in `data/examples/`, chosen and named by the maintainer
+   (2026-12-17); add one there only when the maintainer says so, under a name that says what it
+   contains and never who made it.
 9. **Licences:** the Benson 2019 port derives from the REID MATLAB code (GPL-3.0), so the repo is
    GPL-3.0. Do not copy code from other projects without checking their licence.
 

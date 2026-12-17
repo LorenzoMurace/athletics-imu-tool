@@ -51,6 +51,9 @@
 
 ## Known limitations worth working on
 
+- **Dataset left foot (2026-12-17):** the published left-foot photocell lists are duplicated across
+  trials (see `docs/validation.md`, "Open issue"). All "both feet" validation figures must be redone
+  right-foot only and the paper updated; author asked.
 - Horizontal velocity/displacement drift (no magnetometer; tilt error leaks gravity).
 - Displacement trace can step after a landing in bar mode (per-rep numbers unaffected).
 - 16 g clipping at the shank (hardest landing capped).

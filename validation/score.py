@@ -3,67 +3,29 @@
     python3 validation/score.py work/results_lb_fall.json          # lower back (sees both feet)
     python3 validation/score.py work/results_sh_leg.json --one-foot  # shank: one foot only
 
-Alignment: the page's touchdowns are not time-locked to the photocell, so each trial is aligned by
-matching stride times (every second step for the lower back, every stride for the shank) to the
-reference strides, within 30 ms. Trials that cannot be aligned are counted as "not aligned".
+Pairing: by order (pairing.py); the trials are trimmed to the walkway, so the photocell steps are
+laid onto the detected contacts with an offset chosen from the recording's span and the stride
+times. Only sequences with a missed or doubled contact are left out.
 Error = page contact − photocell contact, in ms. Reported: median (bias), IQR (spread), share of
 steps within 20 ms, 5th–95th percentile, and the split of spread into between-trial (per-runner
 offsets) and within-trial parts.
 """
 import collections, json, os, sys
 import numpy as np
+import pairing
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 META = os.path.join(HERE, 'work', 'trials', 'meta.json')
 
 
-def align(IC, st, sd, tol=0.03, parities=(0, 1)):
-    best = None
-    for par in parities:
-        ic = IC[par::2] if len(parities) > 1 else IC
-        if len(ic) < 2:
-            continue
-        d = np.diff(ic)
-        for shift in range(-(len(d) - 1), len(sd)):
-            pairs = [(i, i + shift) for i in range(len(d)) if 0 <= i + shift < len(sd)]
-            if not pairs:
-                continue
-            e = max(abs(d[i] - sd[r]) for i, r in pairs)
-            if e < tol and (best is None or len(pairs) > best[1] or (len(pairs) == best[1] and e < best[2])):
-                best = (shift, len(pairs), e, par)
-    return best
-
-
 def rows(path, both=True, side='R'):
-    """Matched steps: dict(nm, v, k, est ms, ref ms, per = stride ms (lower back) / step ms (shank))."""
-    meta = json.load(open(META))
-    res = json.load(open(path))
-    out, used = [], 0
-    for nm, c in res.items():
-        m = meta[nm]
-        st, sd = (m['st'], m['sd']) if side == 'R' else (m.get('stL', []), m.get('sdL', []))
-        if len(sd) == 0 or len(st) != len(sd) + 1:
-            continue
-        c = [x for x in c if x[0] is not None]
-        IC = np.array([x[0] for x in c])
-        TO = np.array([np.nan if x[1] is None else x[1] for x in c])
-        b = align(IC, st, sd, parities=(0, 1) if both else (0,))
-        if b is None:
-            continue
-        used += 1
-        ic = IC[b[3]::2] if both else IC
-        to = TO[b[3]::2] if both else TO
-        for i in range(len(ic)):
-            r = i + b[0]
-            if 0 <= r < len(st) and not np.isnan(to[i]):
-                pp = (ic[i + 1] - ic[i]) if i + 1 < len(ic) else (ic[i] - ic[i - 1])
-                out.append(dict(nm=nm, v=m['v'], k=m['k'], est=(to[i] - ic[i]) * 1000, ref=st[r] * 1000,
-                                per=pp * 1000 * (1 if both else 0.5), par=b[3]))
-    # the page uses the median stride of the window (function calibrated in src/ui/steps.js)
-    med = collections.defaultdict(list)
-    for r in out: med[r['nm']].append(r['per'])
-    for r in out: r['stride'] = float(np.median(med[r['nm']]))
-    return out, used, len(res)
+    """Paired steps (see pairing.py): dict(nm, v, k, est ms, ref ms, per = stride ms (lower back) /
+    step ms (shank), stride = median per of the trial). Returns rows, trials paired, trials."""
+    if both:
+        RR, RL, cov, info = pairing.pair_lb(path)
+        return (RR if side == 'R' else RL), info['aligned'], info['trials']
+    R, cov, info = pairing.pair_sh(path)
+    return R, info['aligned'], info['trials']
 
 
 def summary(R):
@@ -97,7 +59,7 @@ if __name__ == '__main__':
     path = sys.argv[1]
     both = '--one-foot' not in sys.argv
     R, u, n = rows(path, both)
-    print('trials aligned %d/%d  %s' % (u, n, summary(R)))
+    print('trials paired %d/%d  %s' % (u, n, summary(R)))
     if both:
         RL, uL, _ = rows(path, both, side='L')
         if RL:

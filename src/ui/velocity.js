@@ -41,9 +41,14 @@
         up or slowing down it leans, so a still moment in the recording is always better. */
 
   function computeVelocity() {
-    VEL.info = null; VEL.contacts = null; VEL.flights = null; VEL.win = null; VEL.bar = null; VEL.sag = null; VEL.plate = null;
+    VEL.info = null; VEL.contacts = null; VEL.flights = null; VEL.win = null; VEL.bar = null; VEL.barWin = null; VEL.sag = null; VEL.plate = null;
     var vg = grp('Velocity'); if (!vg) return;
-    var A = grp('Acceleration').series, W = grp('Angular velocity').series, w = windowIdx(), i0 = w[0], i1 = w[1];
+    var A = grp('Acceleration').series, W = grp('Angular velocity').series, w = windowIdx(), W0 = w[0], W1 = w[1];
+    // Lifting: velocity and its zero anchors come from the whole recording, and the window only
+    // chooses which lifts to show. A window that starts after the last still moment before a rep
+    // would have no anchor there, and the error of its first anchor would be taken off the whole
+    // stretch before it as a constant, so the same rep was found or not depending on where A stood.
+    var barMode = AN.mode === 'bar', i0 = barMode ? 0 : W0, i1 = barMode ? DS.N - 1 : W1;
     var t = DS.t, D = Math.PI / 180, G = 9.80665, KP = 0.05, n = i1 - i0 + 1, brk = 1.5 / DS.fs;
     var up = vg.series[0].data, fwV = vg.series[1].data, sdV = vg.series[2].data, hz = vg.series[3].data;
     var dg = grp('Displacement'), dup = dg.series[0].data, fwD = dg.series[1].data, sdD = dg.series[2].data, dhz = dg.series[3].data;
@@ -56,7 +61,6 @@
     // Which way is "up" at the start of the window, and the gyroscope's own offset.
     // Neither is read from the first instants alone, because a start that is not truly still
     // (or sits in the middle of a run) would tip the whole vertical axis.
-    var barMode = AN.mode === 'bar';
     // 0. a sensor stuck on a plate sits off the bar axis: measure that distance from a plate spin with
     //    the bar at rest, and take the spin's share out of every sample (plateArm); needs the
     //    whole-recording orientation, so that comes first
@@ -170,7 +174,7 @@
     var T = t[i1] - t[i0], ha = still.slice(), va = still.slice(), BA = null;
     if (barMode) {
       BA = barAnchors(n, wz, bn && bz > 0.5 ? bz : 1, mgs, stillK, m, vz, gxs, gys, gzs, i0);
-      if (VEL.rest && BA.anchors.indexOf(n - 1) < 0) BA.anchors.push(n - 1);
+      if (VEL.rest && BA.anchors.indexOf(W1 - i0) < 0) BA.anchors.push(W1 - i0);
       barCorrect(vx, BA); barCorrect(vy, BA); barCorrect(vz, BA);
       still = BA.anchors;
     } else {
@@ -188,10 +192,13 @@
     // outside the pinned span the vertical values are unanchored, so they are not shown
     var k0 = 0, k1 = n - 1;
     if (level && va.length >= 2) { k0 = va[0]; k1 = va[va.length - 1]; }
+    // Lifting: only the window is shown, with its displacement counted from A
+    var s0 = W0 - i0, s1 = W1 - i0, nw = s1 - s0 + 1, p0 = barMode ? pz[s0] : 0;
+    if (barMode) { k0 = s0; k1 = s1; }
 
     var info = { atRest: atRest, clipped: clipped, dur: T, rest: VEL.rest, level: level, flights: fl.length, still: still.length,
       takeoff: fl.map(function (j) { return vz[j.i0 - i0]; }),
-      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1], dEndH: 0 };
+      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1] - p0, dEndH: 0 };
     // Forward and Side: horizontal axes fixed for the whole window. "Motion" turns them so that
     // Forward is the direction along which the sensor moves most; "Sensor" keeps the direction
     // the sensor's X axis pointed at the start of the window.
@@ -203,22 +210,24 @@
       if (sx0 * Math.cos(phi) + sy0 * Math.sin(phi) < 0) phi += Math.PI;
     }
     var cph = Math.cos(phi), sph = Math.sin(phi);
-    var P3 = { i0: i0, n: n, vf: new Float64Array(n), vs: new Float64Array(n), vu: vz, pf: new Float64Array(n), ps: new Float64Array(n), pu: pz };
-    for (k = 0; k < n; k++) {
-      P3.vf[k] = cph * vx[k] + sph * vy[k]; P3.vs[k] = -sph * vx[k] + cph * vy[k];
-      P3.pf[k] = cph * px[k] + sph * py[k]; P3.ps[k] = -sph * px[k] + cph * py[k];
-      fwV[i0 + k] = P3.vf[k]; sdV[i0 + k] = P3.vs[k]; fwD[i0 + k] = P3.pf[k]; sdD[i0 + k] = P3.ps[k];
+    var sub = function (arr, off) { var o = new Float64Array(nw), q3; for (q3 = 0; q3 < nw; q3++) o[q3] = arr[s0 + q3] - (off || 0); return o; };
+    var P3 = { i0: W0, n: nw, vf: new Float64Array(nw), vs: new Float64Array(nw), vu: sub(vz), pf: new Float64Array(nw), ps: new Float64Array(nw), pu: sub(pz, p0) };
+    var hx0 = cph * px[s0] + sph * py[s0], hy0 = -sph * px[s0] + cph * py[s0];
+    for (k = s0; k <= s1; k++) {
+      P3.vf[k - s0] = cph * vx[k] + sph * vy[k]; P3.vs[k - s0] = -sph * vx[k] + cph * vy[k];
+      P3.pf[k - s0] = cph * px[k] + sph * py[k] - hx0; P3.ps[k - s0] = -sph * px[k] + cph * py[k] - hy0;
+      fwV[i0 + k] = P3.vf[k - s0]; sdV[i0 + k] = P3.vs[k - s0]; fwD[i0 + k] = P3.pf[k - s0]; sdD[i0 + k] = P3.ps[k - s0];
     }
     VEL.p3 = P3;
-    for (k = 0; k < n; k++) {
-      var h = Math.sqrt(vx[k] * vx[k] + vy[k] * vy[k]), ph = Math.sqrt(px[k] * px[k] + py[k] * py[k]);
+    for (k = s0; k <= s1; k++) {
+      var h = Math.sqrt(vx[k] * vx[k] + vy[k] * vy[k]), ph = Math.sqrt(P3.pf[k - s0] * P3.pf[k - s0] + P3.ps[k - s0] * P3.ps[k - s0]);
       hz[i0 + k] = h; dhz[i0 + k] = ph;
       if (h > info.peakH) info.peakH = h; if (ph > info.dH) info.dH = ph;
-      if (k === n - 1) { info.endH = h; info.dEndH = ph; }
+      if (k === s1) { info.endH = h; info.dEndH = ph; }
       if (k < k0 || k > k1) continue;
-      up[i0 + k] = vz[k]; dup[i0 + k] = pz[k];
+      up[i0 + k] = vz[k]; dup[i0 + k] = pz[k] - p0;
       if (vz[k] > info.peakUp) info.peakUp = vz[k]; if (vz[k] < info.peakDown) info.peakDown = vz[k];
-      if (pz[k] > info.dUp) info.dUp = pz[k]; if (pz[k] < info.dDown) info.dDown = pz[k];
+      if (pz[k] - p0 > info.dUp) info.dUp = pz[k] - p0; if (pz[k] - p0 < info.dDown) info.dDown = pz[k] - p0;
     }
     // lower-back running: Benson's published rule replaces the free-fall contacts when it can run
     VEL.method = 'fall';
@@ -231,7 +240,14 @@
       if (cc) { VEL.contacts = cc; VEL.flights = flightsFrom(cc); VEL.method = 'cal'; }
     }
     VEL.info = info;
-    VEL.bar = { i0: i0, n: n, vz: vz, pz: pz, wx: wx, wy: wy, wz: wz, gv: bn ? [bx, by, bz] : [0, 0, 1], bz: bn && bz > 0.5 ? bz : 1, falls: BA ? BA.falls : [], anchors: BA ? BA.anchors : [] };
+    // Lifting: the whole-recording sums, with the window's bounds in their indices (barReps reports
+    // the lifts whose rise starts inside the window; their descent may begin before A), and the
+    // window's own slice for the leg press. In the other modes the window is the whole.
+    var inW = function (k2) { return k2 >= s0 && k2 <= s1; };
+    VEL.bar = { i0: i0, n: n, w0: s0, w1: s1, vz: vz, pz: pz, wx: wx, wy: wy, wz: wz, gv: bn ? [bx, by, bz] : [0, 0, 1], bz: bn && bz > 0.5 ? bz : 1, falls: BA ? BA.falls : [], anchors: BA ? BA.anchors : [] };
+    VEL.barWin = { i0: W0, n: nw, w0: 0, w1: nw - 1, vz: sub(vz), pz: sub(pz, p0), wx: sub(wx), wy: sub(wy), wz: sub(wz), gv: VEL.bar.gv, bz: VEL.bar.bz,
+      falls: BA ? BA.falls.filter(function (f) { return f.e >= s0 && f.s <= s1; }).map(function (f) { return { s: Math.max(f.s, s0) - s0, e: Math.min(f.e, s1) - s0 }; }) : [],
+      anchors: BA ? BA.anchors.filter(inW).map(function (k2) { return k2 - s0; }) : [] };
   }
   /* ---------- lifting: sensor on a plate (lever arm) ----------
      A sensor stuck on a plate sits at a distance r from the bar axis. When the plate spins

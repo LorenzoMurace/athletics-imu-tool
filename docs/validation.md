@@ -15,6 +15,22 @@ Paper's best methods: foot dorsum, Rossanigo 2025 template, 0 ms (IQR 22); shank
 +4 ms (IQR 29); lower back, Benson 2019, −9 ms (IQR 26). Minimal detectable change of the
 reference comparison: 17–35 ms.
 
+**Open issue (found 2026-12-17, to be fixed): the left-foot reference is not per trial.** In the
+published `data_OJ.mat` the `stance_L`/`stride_L` arrays are bit-identical over blocks of 2–7
+consecutive trials (15 km/h: 16 distinct lists in 57 trials, blocks 0–4, 7–9, 11–15, 16–21, 22–27,
+29–32, 34–38, 39–44, 46–50, 51–56; 20 km/h: 16 in 62; 25 km/h: 15 in 54), while every right-foot
+list differs, and in 21 of 173 trials the right and left stance counts differ by more than one,
+which one pass of alternating feet cannot give (e.g. 3 right and 0 left; 1 right and 3 left). The
+blocks are the size of one runner's trials at a speed, so the left foot was most likely written once
+per runner by the export. Consequence: every "both feet" figure below (lower-back row of the paper's
+Table I, Fig. 2b, the 26 ms same-runner change, the stance coverage) uses left references from
+another trial of the same runner; the right foot is the only trial-specific reference. The earlier
+check (13 trials whose left stride list does not match its stance list) caught only part of this.
+To do: rerun the lower-back figures right-foot only (`pairing.py` already supports `nL < 0`),
+move the numbers here and into the paper, and state the dataset limitation; the authors have been
+asked (draft, in Italian, in `paper/mail_lubrano_left_foot.md`). Check: `validation/check_left_foot.m` (MATLAB, for the authors) tests exact equality of
+the left arrays between consecutive trials and |nR − nL| ≤ 1.
+
 ## Method
 
 - Each trial is degraded to look like the WitMotion (`validation/dataset.py: degrade`): low-pass at
@@ -26,68 +42,72 @@ reference comparison: 17–35 ms.
   simulation" below for the difference (small).
 - Exported as WitMotion .txt files and run **through the page itself** in headless Chromium
   (`page_eval.py`), not through a Python copy.
-- Alignment: page touchdowns are matched to photocell strides by stride time (tolerance 30 ms);
-  trials that cannot be aligned are reported as not aligned.
+- Pairing (`pairing.py`, Dec 2026): the IMUs and the photocells were not synchronised (the
+  authors matched strides from video) and the trials are trimmed to the walkway, so the page's
+  contacts are paired with the photocell stances **by order**: the photocell steps, which alternate
+  feet, are laid onto the detected contacts with the offset (and, when both feet have the same
+  count, the foot order) under which every step falls inside the recording and the stride times
+  agree best. Contact times play no part. Only a detected sequence with a gap or a double is left
+  out (1 lower-back trial). The stride misfit is the page's own touchdown jitter (median 35 ms at
+  the lower back, 3 ms at the ankle) and is not a reason to drop a trial. Until Dec 2026 the pairing
+  required stride agreement within 30 ms and silently dropped the trials where the page was worst;
+  those figures are withdrawn. A left-foot reference whose stride list does not match its stance
+  list (13 trials) is incomplete and not counted. Coverage = paired steps / reference stances.
 - Error = page contact − photocell contact (ms). Reported: median (bias), IQR (spread), share of
   steps within 20 ms, 5th–95th percentile, n.
-- Formula fits: 5-fold cross-validation over blocks of consecutive trial numbers (trials have no
-  runner id; consecutive trials appear to belong to the same runner), each speed held out in
-  turn, and the left foot (never in the fit) as an extra check.
+- Formula fits: cross-validation over blocks of consecutive trial numbers (which belong to one
+  runner, see "runner identification" below), each speed held out in turn, and the left foot
+  (never in the fit) as an extra check.
 
-## Results (page, 200 Hz, 16 g)
+## Results (page, 256 Hz bandwidth, 200 Hz, ±16 g; pairing by order, Dec 2026)
 
-| Placement / rule | Median | IQR | Within 20 ms | 5–95% | Trials aligned | Notes |
+Right foot unless said; 135 trials per sensor; 402 right-foot and 353 usable left-foot stances.
+
+| Placement / rule | Steps (coverage) | Median [95% CI] | IQR [95% CI] | Within 20 ms [95% CI] | 2.5–97.5% | Median at 15 / 20 / 25 km/h |
 |---|---|---|---|---|---|---|
-| Ankle (shank) | −4 ms | 13 | 87% | −21..+24 | 111/135 | toe-off window was adjusted while looking at this data: slightly flattering; stride ±1 ms |
-| Lower back, Original | −12 ms | 40 | 45% | −43..+33 | 128/135 | between-trial IQR 41, within-trial 7 |
-| Lower back, Linear formula (CV) | −1 ms | 22 | 77% | −29..+25 | 128/135 | cross-validated |
-| Lower back, Linear formula, left foot | +3 ms | 24 | 71% | | 107/135 | left foot not in the fit |
-| Lower back, Benson 2019 | +14 ms | 28 | 61% | | 110/135 | true axis: +10, IQR 27 |
+| Ankle (shank above the lateral malleolus) | 304 (76%) | −4.0 [−6.0, −3.0] | 13.0 [11.0, 17.0] | 87% [83, 91] | −23..+35 | −5 / −4 / −3 (IQR 23 / 10 / 9; n 118 / 127 / 59) |
+| Lower back, Original, both feet | 691 (92%) | −8.8 [−14.2, −3.7] | 40.7 [36.1, 44.6] | 44% [39, 49] | −53..+48 | −20.5 / −1.6 / −1.0 |
+| Lower back, Original, right | 375 (93%) | −8.6 [−14.4, −3.1] | 41.6 [37.2, 47.2] | 42% [36, 49] | −54..+42 | −22.9 / −0.4 / +2.4 |
+| Lower back, Original, left | 316 (90%) | −9.7 [−14.9, −4.6] | 37.8 [31.3, 45.0] | 46% [39, 52] | −49..+50 | −18.5 / −2.2 / −9.7 |
+| Lower back, Linear formula (CV), right | 375 (93%) | −1.0 [−3.6, +2.1] | 24.6 [20.1, 28.4] | 73% [67, 78] | −40..+33 | −10.5 / +2.2 / +8.2 |
+| Lower back, Linear formula, left (not in the fit) | 316 | +3.1 [−0.2, +6.3] | 25.9 [21.6, 29.4] | 73% [67, 78] | −28..+33 | |
+| Lower back, Benson 2019 port (0.20 s spacing) | 326 (81%) | +14.0 [+10, +17] | 28.7 [23.0, 37.0] | 59% [53, 65] | −22..+124 | |
 
-Earlier Python-port figures for the Original rule (−17 ms, IQR 36) differ slightly from the page
-figures above (ground-frame vertical and the robust gyro offset); the page figures are the ones
-to quote.
+- **Ankle coverage.** The 98 missing stances are the first stance of 92 trials and the last of 6:
+  the trial is cut at the walkway and the rule needs a swing peak before a contact (and a trough
+  after it). In a continuous recording only the first step is affected. The 22 trials at 20–25 km/h
+  with a single detected contact are paired from the recording's span.
+- **Lower back.** Between-trial IQR of the error 39.5 ms (right), within-trial IQR 9.8 ms (one
+  foot; 17.9 ms with both feet pooled, because the two feet carry different offsets). Halves of a
+  trial, both feet: r 0.60, median |difference| 13 ms (121 trials). Right minus left error per
+  trial: median −0.9 ms, IQR 27 ms, |d| > 15 ms in 45% of 121 trials. The foot order of 43 trials
+  (equal stance counts) rests on the stride fit and can be wrong within the jitter; the pooled
+  figures do not depend on it.
+- **Benson port.** Lubrano et al. report 2% missed stances, median −9 ms and IQR 26 ms for the same
+  method at 800 Hz; our port (automatic fore-aft axis, 200 Hz) is not that implementation and is
+  no longer compared in the paper.
+- Linear formula fitted on all right-foot steps: contact = −6.5 ms + 0.313 × Original +
+  0.203 × stride; held out by speed: 15 km/h −19 ms / IQR 23 / 51%, 20 km/h +6 / 18 / 83%,
+  25 km/h +10 / 28 / 62%. Cadence alone (no contact signal) gives IQR 30 ms (CV), the Original
+  rule 42: the rule adds limited absolute information.
 
-### Bandwidth of the simulation (Dec 2026)
+### Bandwidth of the simulation
 
-The maintainer's sensor runs with the bandwidth setting at 256 Hz, where the output at 200 Hz is a plain
-subsample of the chip's filtered stream, so impact content between 100 and 256 Hz aliases into the
-recording. The simulation used a 100 Hz anti-alias filter until 2026-12-16, which is the 98 Hz
-setting, not his. Both were run through the page (`paper_stats.py`, right foot, joint alignment):
-
-| Rule | 100 Hz filter: median / IQR / within 20 ms | 256 Hz, subsampled: median / IQR / within 20 ms |
-|---|---|---|
-| Ankle | −4.0 / 13.0 / 84% (n 277) | −4.0 / 13.0 / 87% (n 276) |
-| Lower back, Original | −11.4 / 42.0 / 47% (n 350) | −11.3 / 39.8 / 48% (n 345) |
-| Lower back, linear formula, CV | −1.3 / 23.5 / 73% | −1.2 / 23.4 / 75% |
-| Lower back, Benson 2019 port | +13.0 / 28.2 / 62% (n 276) | +13.0 / 27.0 / 63% (n 281) |
-
-The aliased impacts change no bias and move the spread by 2 ms at most: the rules read the
-10 Hz copy or the onset of a jump, neither of which depends on what sits above 100 Hz. Every
-table in this file now carries the 256 Hz figures, except where a section says otherwise; the
-level-distribution figures (clamp count, flight 10th percentile) were not recomputed.
-
-### Linear formula held out by speed
-
-| Held out | Median | IQR | Within 20 ms |
-|---|---|---|---|
-| 15 km/h | −17 ms | 20 | 53% |
-| 20 km/h | +6 ms | 19 | 81% |
-| 25 km/h | +10 ms | 26 | 68% |
-
-Interpretation: inside the fitted range it works; extrapolated to an unseen speed it carries a
-10–17 ms bias. Sprinting is outside the range.
+The sensor's bandwidth setting is 256 Hz, where the output at 200 Hz is a plain subsample of the
+chip's filtered stream, so impact content between 100 and 256 Hz aliases into the recording. With a
+100 Hz anti-alias filter instead (the 98 Hz setting): lower back right −8.7 / 43.8 / 41% (n 374),
+left −9.0 / 38.0 / 45%; ankle −4.0 / 13.0 / 84% (n 304). The aliased impacts change no bias.
 
 ## Regularities of the lower-back error (`validation/regularities.py`)
 
-1. **Personal offset**: within one run the error is stable (halves of a run: correlation 0.84,
-   median difference 7.5 ms); between runners it ranges from about −45 to +25 ms. Most of the
+1. **Personal offset**: within one run the error is stable (halves of a run: correlation 0.89,
+   median difference 7.4 ms, 15 trials with enough steps); between runners it ranges from about −45 to +25 ms. Most of the
    spread is a per-runner (and per-mounting) offset, not step-to-step noise.
-2. **Left ≠ right**: right-step error minus left-step error per trial: IQR 29 ms, > 15 ms in 50%
-   of 46 trials. The lower back cannot measure left/right contact asymmetry.
+2. **Left ≠ right**: right-step error minus left-step error per trial: IQR 28 ms, > 15 ms in 46%
+   of 121 trials. The lower back cannot measure left/right contact asymmetry.
 3. **Cadence explains part of the offset** → the Linear formula. A model from cadence alone
-   (no contact signal) already gives IQR 31 ms, close to the Original rule's 41: the Original rule
-   adds limited absolute information, but it tracks changes within one athlete well.
+   (no contact signal) already gives IQR 30 ms, close to the Original rule's 42: the Original rule
+   adds limited absolute information.
 4. For steps like the maintainer's run (stride ~694 ms, Original ~178 ms) the photocell said median
    197 ms, range 147–231 ms (n 45): the formula gives the dataset average; an individual can be
    far from it.
@@ -115,12 +135,21 @@ or one run with the ankle sensor) would remove the offset. This fits the planned
   Linear formula 190 ms (SD 3); Benson 175–315 ms (unstable). No odd/even alternation.
 - Ankle `rec_20261114_153626` (strides): contacts 230, 210, 220, 230, 290 ms; `…152904`
   (bounces): 250, 255, 315 ms.
-- Squats (8 files, 3 lifters): 2 reps found in each, matching the maintainer's count. Peak bar speeds
-  1.3–1.7 m/s, depths 36–55 cm.
+- Squats (9 files, 3 lifters): 2 reps found in each, matching the maintainer's count. Peak bar speeds
+  1.3–1.7 m/s, depths 36–55 cm. The ninth (`squat_a_5.txt`, 105 kg, sensor on a plate) is also
+  the window check: the same two reps (depth 53 cm, 0.69 and 0.60 m/s) with the window over the
+  whole file or starting at 5, 10, 14.5 or 15 s. Before 2026-12-16 it gave one rep of 16 cm over
+  the whole file and two reps only with some window starts: the gyroscope offset had been read
+  from one block in which the plate turned at 1.6 °/s, so “up” drifted 38° over the set (the
+  still stretches’ gravity, turned back to the first sample, disagreed by 11–38°; by 0.3–1.3°
+  without that offset), and the velocity was summed per window.
 - Leg press on ankle/thigh: share of motion on the main axis ~0.55; force unreliable (warning
   shown).
 
 ## Contact level: Flight p95 vs 0.5 g (Nov 2026)
+
+(Figures of this section predate the pairing by order of Dec 2026 and the 256 Hz pipeline; the
+comparison, not the absolute values, is what it records.)
 `WTV_THMODE=auto python3 validation/page_eval.py lb trunk fall`, scored with score.py. No parameters were tuned on this data (30 ms and p95 were the maintainer's choice), so these are test figures.
 
 | Level | Median | IQR | Within 20 ms | 5–95% | n / trials |
@@ -139,97 +168,65 @@ The "Linear formula" button was removed from the page at the maintainer's reques
 
 ## Paper statistics (Dec 2026, `validation/paper_stats.py`, `validation/paper_figs.py`)
 
-Recomputed for a conference paper (kept outside the repository). Three things changed in how the page is scored;
-the page's rules did not change.
+`paper_stats.py` writes the table above and the per-step errors to `work/paper_stats.json`
+(`paper_figs.py` draws Fig. 2a from it, and Fig. 2b from the per-pair errors that `change_between_trials.py` keeps in `work/change_between_trials.json`). 95% CIs: bootstrap over trials, 2000 resamples (steps of a
+trial are not independent; runners are not resampled, so the intervals are somewhat narrow). The
+figures quoted in the paper are these, with the pooled-feet row for the lower back.
 
-- **Joint left/right alignment (lower back).** `score.rows` aligns each foot on its own and could
-  put the right- and left-foot references on the same contacts (59 of 105 trials). `paper_stats.rows_joint`
-  assigns right-foot stances to every second contact and left-foot stances to the others, tries both
-  assignments and keeps the one matching more strides. In 34 of 135 trials the two assignments tie on
-  strides and the smaller stride-time difference decides.
-- **Coverage** = matched steps / photocell stances of that foot in the 135 exported trials
-  (402 right, 372 left). "Trials aligned" hid that the ankle rule matches only 69% of the stances:
-  it needs a swing peak on both sides of a contact and returns one contact fewer than the photocells
-  in 98 of 135 trials (each trial has only 2–4 reference stances per foot).
-- **95% CI**: bootstrap over trials, 2000 resamples (steps of a trial are not independent). No runner
-  id in the files, so runners cannot be resampled; the intervals are probably too narrow.
-
-| Rule | Steps (coverage) | Median [95% CI] | IQR [95% CI] | Within 20 ms [95% CI] | 2.5–97.5% | Median at 15 / 20 / 25 km/h |
-|---|---|---|---|---|---|---|
-| Ankle | 276 (69%) | −4.0 [−6.0, −3.0] | 13.0 [10.0, 17.0] | 87% [83, 91] | −23..+34 | −5.0 / −4.0 / −3.0 (IQR 22 / 10 / 8; n 115 / 117 / 44) |
-| Lower back, Original, right | 345 (86%) | −11.3 [−16.6, −4.0] | 39.8 [33.4, 43.4] | 48% [40, 54] | −50..+39 | −23.6 / −8.1 / +3.5 |
-| Lower back, Original, left | 219 (59%) | −7.4 [−13.3, −0.5] | 36.8 [29.1, 49.2] | 47% [39, 54] | −52..+49 | −12.9 / −1.8 / −6.2 |
-| Lower back, linear formula, right, CV (6 blocks of 12 trial numbers) | 345 | −1.2 [−3.6, +2.2] | 23.4 [18.7, 27.9] | 75% [69, 81] | −35..+30 | −9.3 / +2.2 / +10.2 |
-| Lower back, linear formula, left (fit on right) | 219 | +4.3 [+0.9, +10.3] | 25.0 [20.6, 29.6] | 72% [64, 79] | −28..+37 | −1.7 / +10.3 / +6.9 |
-| Lower back, Benson 2019 port, right | 281 (70%) | +13.0 [+10.0, +17.0] | 27.0 [21.0, 37.2] | 63% [57, 69] | −17..+116 | +15.0 / +11.5 / +14.0 |
-| Lower back, Benson 2019 port, left | 176 (47%) | +19.0 [+14.5, +26.0] | 37.2 [29.0, 58.0] | 51% [41, 60] | −13..+135 | +19.0 / +20.5 / +12.0 |
-
-Other figures: linear formula refitted on all right-foot steps with the joint alignment:
-−9.5 ms + 0.352 × Original + 0.199 × stride (the page still carries −15.0, 0.3674, 0.2031; not
-changed, the button is not in the page). One speed held out: −17.5 / +6.4 / +10.4 ms.
-Original rule, right foot: between-trial IQR 40.2, within-trial 8.0. Right minus left error per
-trial: IQR 23.2 ms, |difference| > 15 ms in 46% of 95 trials. Mean photocell contact: 201 / 172 /
-149 ms. Level TH on the dataset: median 0.24 g, at the 0.2 g lower clamp in 57 of 135 trials; the
-belt-mounted sensor reads well below 0 g in flight (10th percentile of the vertical about −0.7 g).
-
-**New finding:** the Original rule's bias depends on speed (−24 ms at 15 km/h to +4 ms at
-25 km/h), on top of the per-runner offset. It is usable for one athlete at one speed.
-
-Real recordings (no reference, whole file): on the maintainer's run `rec_20261114_122557` Original and
-Benson both return 16 complete contacts (Original 167–297 ms, Benson 165–375 ms). On bounds, triple
-jump and rope files Benson returns far fewer complete contacts (2–5 of 10–12), but those are not
-running and have no step count, so they are not evidence for the paper.
-
-`window.__viewer.trace()` (debug build only) returns the vertical trace, its 10 Hz copy and the
-level of the last `findContacts` call; `paper_figs.py` uses it for Fig. 1.
+**Runner identification** (used by `change_between_trials.py` and the formula folds). The dataset
+has no runner label and the paper gives no trials per runner (ten participants, 1034 strides). The
+lower-back sensor keeps its mounting over a runner's session, so its mean acceleration direction
+(tilt) and mean magnetic vector in the sensor frame are constant within a runner and jump at the
+next: at 15 km/h the magnetic azimuth is −155° for trials 0–4, +163° for 5–9, −159° for 10–15,
+and the tilt 76°, 72°, 68°. `change_between_trials.py` prints every trial's signature
+(`work/trial_signatures.json`); the boundaries read from it (`BOUNDS`) give ten blocks of 4–10
+trials at each speed, within-block range ≤ 4° in tilt and ≤ 6° in the magnetic angles. Two runners
+with alike mountings (20 km/h, trials 17–26 and 27–32) are told apart by the photocell stance
+times, the second having the longest of all runners.
 
 ## Does the level TH matter? (Dec 2026, `validation/threshold_sensitivity.py`)
 
 The script repeats `findContacts` in Python (0 disagreements with the page on 135 trials) and
-scores it with TH fixed for every trial. Same data for every level: a sensitivity analysis, not a
-test, and no level was adopted from it.
+scores it with TH fixed for every trial, right foot. Same data for every level: a descriptive
+sensitivity analysis, not a test, and no level was adopted from it.
 
 | Level | Steps (coverage), right | Median [95% CI] | IQR | Within 20 ms | Median at 15 / 20 / 25 km/h |
 |---|---|---|---|---|---|
-| page rule (floor + 0.5 g, 0.2–0.8 g) | 345 (86%) | −11.3 [−16.6, −4.8] | 39.8 | 48% | −24 / −8 / +4 |
-| fixed 0.0 g | 329 (82%) | +5.3 [−5.6, +13.2] | 48.3 | 38% | −9 / +10 / +19 |
-| fixed 0.1 g | 332 (83%) | −1.0 | 45.2 | 42% | −17 / +2 / +26 |
-| fixed 0.2 g | 340 (85%) | −5.4 | 42.9 | 44% | −20 / −1 / +15 |
-| fixed 0.3 g | 338 (84%) | −9.0 | 40.4 | 48% | −22 / −6 / +9 |
-| fixed 0.4 g | 345 (86%) | −13.7 | 39.5 | 47% | −26 / −10 / +5 |
-| fixed 0.5 g | 353 (88%) | −19.2 | 37.0 | 43% | −30 / −12 / +2 |
-| fixed 0.6 g | 354 (88%) | −23.6 | 34.4 | 41% | −34 / −18 / 0 |
-| fixed 0.8 g | 361 (90%) | −31.1 | 34.3 | 33% | −42 / −27 / −5 |
+| page rule (floor + 0.5 g, 0.2–0.8 g) | 375 (93%) | −8.6 [−15.6, −2.6] | 41.6 | 42% | −23 / 0 / +2 |
+| fixed 0.0 g | 353 (88%) | +7.5 [−1.3, +15.0] | 50.5 | 37% | −6 / +16 / +19 |
+| fixed 0.1 g | 359 (89%) | +1.7 | 48.7 | 40% | −13 / +12 / +24 |
+| fixed 0.2 g | 365 (91%) | −2.2 | 45.7 | 41% | −17 / +10 / +15 |
+| fixed 0.3 g | 372 (93%) | −6.8 | 43.7 | 44% | −21 / +2 / +9 |
+| fixed 0.4 g | 374 (93%) | −9.6 | 40.9 | 44% | −26 / −6 / +6 |
+| fixed 0.5 g | 381 (95%) | −15.7 | 38.2 | 44% | −30 / −10 / +1 |
+| fixed 0.6 g | 381 (95%) | −21.3 | 37.6 | 41% | −34 / −14 / −2 |
+| fixed 0.8 g | 384 (96%) | −28.6 | 35.7 | 35% | −41 / −22 / −7 |
 
-Reading: about −4 ms of median per +0.1 g; a higher level finds more steps and has a smaller
-spread but a larger bias. A fixed 0 g is not better than the page rule. **The speed effect
-(25 km/h minus 15 km/h = 30–39 ms) is there at every level**, so the level is not its cause.
-Why the level is not simply 0 g: only the body's centre of mass is in free fall during flight; the
-lower back moves relative to it while the legs swing and the belt moves on soft tissue. Mean
-vertical acceleration over the flights of a trial: median −0.11 g, range −1.1 to +0.5 g.
+Reading: about −4.5 ms of median per +0.1 g; a higher level finds more steps and has a smaller
+spread but a larger negative bias, a trade-off, and the page's adaptive level sits inside the
+range. **The speed effect (25 km/h minus 15 km/h = 25–37 ms) is there at every level**, so the
+level is not its cause. Why the level is not simply 0 g: only the body's centre of mass is in free
+fall during flight; the lower back moves relative to it while the legs swing and the belt moves on
+soft tissue. Mean vertical acceleration over the flights of a trial: median −0.11 g, range −1.1 to
++0.5 g.
 
 ### A single percentile instead of floor + 0.5 g? (Dec 2026, `validation/level_percentile.py`)
 
-The maintainer asked whether T could simply be a percentile of af between the first and the last
-peak. Same cached traces, same Python copy of the rule, right foot, joint alignment:
+The maintainer asked whether T could simply be a percentile of the filtered vertical acceleration
+between the first and last peak. Right foot, same trials:
 
-| Level | T median [5th–95th] | Steps | Median | IQR | Within 20 ms | Within-trial IQR | 15 / 20 / 25 km/h |
-|---|---|---|---|---|---|---|---|
-| page rule (p20 + 0.5 g, 0.2–0.8) | 0.24 [0.20, 0.72] | 345 (86%) | −11.3 | 39.8 | 48% | 8.0 | −24 / −8 / +4 |
-| p30 of af | 0.06 [−0.07, 0.48] | 343 (85%) | +1.4 | 44.9 | 41% | 8.4 | −13 / +5 / +16 |
-| p40 of af | 0.48 [0.18, 0.88] | 349 (87%) | −17.0 | 33.6 | 50% | 9.1 | −27 / −13 / 0 |
-| p50 of af | 0.92 [0.41, 1.41] | 363 (90%) | −36.6 | 28.1 | 24% | 9.2 | −46 / −32 / −18 |
-| p60 of af | 1.38 [0.94, 1.68] | 370 (92%) | −57.8 | 39.3 | 8% | 11.0 | −70 / −52 / −36 |
-| p10 + 0.5 g | 0.20 [0.20, 0.43] | 343 (85%) | −6.5 | 42.6 | 46% | 8.7 | −20 / +1 / +12 |
-| p30 + 0.5 g | 0.56 [0.43, 0.80] | 355 (88%) | −22.8 | 32.7 | 39% | 8.5 | −31 / −21 / −3 |
+| Level | T median [5–95%] | Steps (coverage) | Median | IQR | Within 20 ms | Median at 15 / 20 / 25 km/h |
+|---|---|---|---|---|---|---|
+| page rule (p20 + 0.5 g, clamped) | 0.24 [0.20, 0.72] | 375 (93%) | −8.6 | 41.6 | 42% | −23 / 0 / +2 |
+| p30 of af | 0.06 [−0.07, 0.48] | 375 (93%) | +2.5 | 47.4 | 38% | −9 / +11 / +6 |
+| p40 of af | 0.48 [0.18, 0.88] | 381 (95%) | −13.2 | 34.8 | 49% | −27 / −9 / −3 |
+| p50 of af | 0.92 [0.41, 1.41] | 386 (96%) | −35.3 | 31.0 | 26% | −45 / −31 / −21 |
+| p40 clamped 0.2–0.8 | 0.48 | 381 (95%) | −13.0 | 35.1 | 48% | −27 / −9 / −2 |
+| p10 + 0.5 g clamped | 0.20 [0.20, 0.43] | 374 (93%) | −4.7 | 46.2 | 40% | −17 / +6 / +5 |
+| p30 + 0.5 g clamped | 0.56 [0.43, 0.80] | 384 (96%) | −21.0 | 35.2 | 41% | −30 / −16 / −4 |
 
-Reading: a bare percentile does about as well only around p40, and it is fragile there: between
-p30 and p50 the level moves by 0.85 g and the median error by 37 ms, because those percentiles
-fall on the steep part of the distribution, between the flight values and the stance values,
-where the level depends on the share of the step spent in contact (56% at 15 km/h, 47% at 25 km/h
-in this dataset; lower in bounds). The floor + margin form anchors the level on the flight plateau
-(p10 to p20 move it by 0.04 g) and adds a margin in g that does not depend on the duty factor. The
-speed effect is present in every variant. No variant was adopted from this table.
+A bare percentile moves along the same bias–spread trade-off as the fixed levels (p40 ≈ fixed
+0.5 g); none removes the speed effect. The page rule was kept.
 
 ### What the 0.5 g margin is on the signal (Dec 2026, `validation/margin_slopes.py`)
 
@@ -261,93 +258,126 @@ Six lower-back running recordings (one run with the sensor taped at the sacrum, 
 - mean over the flights −0.27 to −0.70 g (below 0 g, as in the dataset); TH 0.23–0.55 g;
 - Original rule: 23 contacts in the run, 31–37 per sprint; 0 of 187 step intervals above 1.6× or
   below 0.6× the median of its six neighbours (no missed or double steps by this criterion);
-- Benson port: same steps in the run, contact 50 ms longer (median, IQR 16, 21 steps); in the
-  sprints 21–24 contacts, step intervals about twice as long in the first half of each sprint and
-  median contact 220–277 ms against a step interval of 239–255 ms from the Original rule.
-  Caveat: the port finds the fore-aft axis from the step-to-step repetition, which a sprint from a
-  standing start does not have; this is not a result on Benson's method with a known mounting.
+- Benson port (at the published 0.25 s spacing, before 2026-12-17): same steps in the run, contact
+  50 ms longer (median, IQR 16, 21 steps); in the sprints 21–24 contacts, median contact 220–277 ms,
+  as long as the step (see algorithms §4c for the cause). At the shipped 0.20 s spacing, on all
+  seven sled sprints: 30–36 contacts where the Original rule finds 31–37 (athlete A), 19–25 against
+  20–26 (athlete B); per-sprint median contact 130–190 ms against 133–148 (A) and 140–165 against
+  164 (B), i.e. −24 to +42 ms from the Original rule's; IQR 70–94 against 32–46 ms (A); touchdown
+  10–29 ms earlier than the Original rule's, toe-off within ±29 ms. The fore-aft axis came out at
+  85–100° on every sprint. Caveat: this is not a result on Benson's method with a known mounting.
 - Nothing here says which contact time is right. In the run the Original rule gives 83–218 ms.
-- Squat sets known to hold 2 reps (8 `squat_*` files): 2 reps found in all 8.
+- Squat sets known to hold 2 reps (9 `squat_*` files): 2 reps found in all 9.
 
-## Does the alignment matter? (Dec 2026, `validation/alignment_check.py`)
+## Sprints with the sensor itself (Dec 2026, `validation/real_sprints.py`)
 
-The shared dataset holds durations only (OptoJump stance and stride times per foot, IMU signals of
-about 2 s per trial) and no common time base, so page contacts and photocell stances have to be
-paired by stride time. Three checks, 256 Hz trials:
+No reference instrument: consistency only, on the maintainer's private recordings (lower back taped at
+the sacrum, sled behind on a tensioned rope, four-point stance start). Athlete A: five sprints, two
+unloaded (A1, A2) and three with 10 kg on the sled (A3, A4, A6). Athlete B: three sprints (2 kg, 7 kg
+twice). Plus one jog at the sacrum (athlete A) and one sled sprint with the sensor at the ankle.
 
-- **Tolerance.** With the matching tolerance at 20 / 30 / 40 / 60 ms the ankle gives −4.0 / 13.0 /
-  87% in every case (n 270–280); the lower back, right foot, −12.7 / 40.6 / 46% to −12.3 / 41.2 / 43%
-  (trials 121 to 132 of 135). The tolerance decides how many trials are used, not the result.
-- **Uniqueness.** For the ankle the best offset is unique in 54 trials, tied in 57 (strides of one
-  trial are alike within 30 ms, so a shift by one stride also fits) and absent in 24. Steps of the
-  uniquely aligned trials alone: −5.0 / 12.0 / 89% (n 151), against −4.0 / 13.0 / 87% for all (n 276).
-  A displaced pairing adds the step-to-step variation of the stance (SD ≈ 8 ms) to the spread, not
-  a bias.
-- **No alignment at all.** Trial median of the page contacts minus trial median of the photocell
-  stances of the same feet: ankle (right foot) −3.0 ms, IQR 11.0, 95% of 113 trials within 20 ms,
-  71% within 10 ms, 2.5–97.5% −21..+17; lower back, Original, both feet, −12.8 ms, IQR 33.7, 50% of
-  135 trials within 20 ms; Benson port +16.0, IQR 25.5, 58%. With means instead of medians: ankle
-  −2.3 / 10.3 / 95%; Original −5.5 / 36.3 / 55%; Benson +26.6 / 34.4 / 36%.
+| recording | contacts | contact ms: steps 1–3 / 10–20 / last 5 | flight 10–20 | step 10–20 | contact 80–300 | flight 30–250 | flights with raw a_v > T |
+|---|---|---|---|---|---|---|---|
+| A1 unloaded | 32 | 119 / 144 / 199 | 98 | 241 | 32/32 | 31/31 | 13/31 |
+| A2 unloaded | 31 | 134 / 149 / 178 | 90 | 239 | 31/31 | 30/30 | 11/29 |
+| A3 +10 kg | 36 | 118 / 144 / 198 | 87 | 231 | 36/36 | 35/35 | 13/35 |
+| A4 +10 kg | 37 | 111 / 132 / 196 | 90 | 222 | 37/37 | 36/36 | 13/36 |
+| A6 +10 kg | 34 | 123 / 137 / 187 | 98 | 234 | 33/34 | 33/33 | 12/32 |
+| B 2 kg | 23 | 158 / 147 / 185 | 163 | 310 | 22/23 | 21/22 | 19/21 (T 0.59 g) |
+| B 7 kg (1) | 20 | 138 / 165 / 160 | 120 | 285 | 20/20 | 18/19 | 5/19 |
+| B 7 kg (3) | 26 | 154 / 160 / 213 | 110 | 270 | 25/26 | 25/25 | 7/25 |
+| A jog, sacrum | 23 | 137 / 141 / 196 | 195 | 336 | 23/23 | 21/22 | 1/22 |
 
-For a paper the alignment-free figures are the ones that cannot be contested; the step-level ones
-add the within-trial spread and should be presented as such.
+- Completeness: the rule missed the first seven impacts of B's 2 kg sprint (noisy start, a_v SD
+  1.5 g before the first detected contact), so that sprint is discarded (the paper reports seven).
+  Over the other seven: 214 of 216 contacts within 80–300 ms, 208 of 209 flights within 30–250 ms,
+  one step-interval outlier (> 40% from the median of the six neighbours), in B's 7 kg (1). In A's
+  sprints at most one impact precedes the first contact.
+- Profile along the sprint: the step interval is 222–241 ms over steps 10–20 (4.1–4.5 steps/s)
+  and 340–390 ms in the last five steps (deceleration), where contact rises to 178–199 ms. In A's
+  sprints contact averages 110–133 ms over the first six steps and 132–149 ms over steps 10–20
+  at a step interval of 222–233 and 222–241 ms, so the computed flight is **longer** at the start
+  (100–117 ms) than at full speed (87–98 ms); the first contacts are **shorter** than at full speed. Unloaded, support time
+  falls steeply over the first four steps and reaches its minimum (0.09 s) near the 20th step
+  (Nagahara et al. 2014, Biol. Open 3:689), and a sled lengthens it at every stage (Cronin et al.
+  2008, Sports Biomech. 7:160): a first-step contact of 110–130 ms is shorter than anything
+  reported, so the rising profile is most likely the rule reading short while the trunk leans
+  forward (the dataset bias is also most negative at the slowest speed), not the athlete adapting
+  to the load. Only video can settle it.
+- Repeats at matched step number (steps 3–20): difference SD 23.4 ms (A1 vs A2), 34.2 / 23.8 /
+  24.6 ms (A3 vs A4, A3 vs A6, A4 vs A6), 21.5 ms (B 7 kg 1 vs 3); typical error of one step
+  SD/√2 = 17–25 ms (15 ms for B), with the true step-to-step variability included (within-sprint
+  SD of contact 14–25 ms). The dataset step error is 17–20 ms at 15–25 km/h: the same size.
+- Load: 10 kg changed neither contact (steps 3–20: 141 ms unloaded, n 36, vs 132 ms, n 54: −8 ms)
+  nor step interval (235 vs 227 ms); per-sprint means 135, 146 vs 138, 129, 130 ms. Two against
+  three sprints cannot detect less than about 13 ms.
+- Rope: the raw a_v rises above T during 11–13 of 29–36 flights per sprint of athlete A (90th
+  percentile of the flight maximum 0.5–1.4 g; athlete B 5–19 of 19–25) against 1 of 22 in the jog,
+  with no false contact: the rule reads
+  the 10 Hz signal and only refines the crossing on the raw one.
+- Jog at the sacrum (3.0 steps/s, 9 gaps in the stream): contact drifts 155 → 83 → 218 ms over
+  23 steps at a constant step interval. Not credible for a jog; the low-speed split is not usable.
+- Ankle sled sprint: the phone was isolated from the sensor, so the stream arrived at 182.6 Hz with
+  three gaps and the ankle rule gave 7 complete contacts (106–170 ms) of about 30 steps. Not a
+  result on the rule (left out of the paper); it needs a clean swing peak on each side of a contact.
+- Lifts (`real_recordings.py` results; squat sets from three athletes, snatch sets the maintainer's): 11 barbell squat sets known to hold 2 reps: 2 found in
+  all; mean velocity 0.57–0.82 m/s; two sets at 85 kg: set means 0.77 and 0.76 m/s. Four snatch
+  sets, each a deadlift followed by two snatches: the page returned 3 lifts in each, the deadlift
+  included (its peak 2.03–2.16 m/s; the snatch mode does not tell a deadlift from a snatch). Snatch
+  peak velocity 2.67–2.71 m/s at 50 kg, 2.27–2.42 m/s at 60 kg (set means 2.37, 2.35, 2.31).
+- Stream: 41 recordings (887 s): 31 at exactly 200 Hz, 10 at 182.6–198.8 Hz, 8 with gaps (28).
+  The maintainer's observation: reception degrades when the back of the phone is covered.
 
-## Following one athlete (Dec 2026, `validation/within_athlete.py`)
 
-The figures in this section are from the 100 Hz simulation. Rerun at 256 Hz on 2026-12-16 they move
-by 2 ms or less (right-foot within-trial IQR 7.4 → 8.1 ms; neighbouring-trial difference 8.8 → 8.5 ms;
-SD of a trial median 9.2 → 8.9 ms; smallest change between two runs at 20 steps, both feet,
-12 → 11 ms, ankle 9 → 8 ms), so the text was not rewritten.
+- **Benson port on the same sprints (2026-12-17):** 21–24 contacts of 220–277 ms because its
+  0.25 s minimum peak spacing merges two sprint steps; not an axis problem (forced axes 0–165°
+  give the same; the found axis is 90–100° on every run of subject 1). At 0.20 s spacing it finds
+  every step with median contacts within 15 ms of the free-fall rule's but a 2–3× wider spread
+  (details and numbers: `docs/algorithms.md` §4c). Since 2026-12-17 the shipped port uses 0.20 s
+  (maintainer's decision); on the dataset this moved the Benson row above from 319 steps (79%),
+  +15.0 / 32.5 / 57% to 326 (81%), +14.0 / 28.7 / 59%, 131 of 135 trials paired. The Benson
+  sprint sentences were removed from the paper.
 
-The dataset has no runner labels. Two indirect estimates (Original rule, right foot; ankle in brackets):
+## Smallest change between two runs, measured directly (Dec 2026, `validation/change_between_trials.py`)
 
-- **Within a trial**: step errors about the trial median: IQR 7.4 ms, SD 12.2 ms [ankle 6.0, 9.0].
-  Step-to-step changes of the photocell contact (SD 8.7 ms) are **not** followed: slope 0.15,
-  r 0.15 [ankle 0.39, 0.46]. A match displaced by one stride would lower these slopes.
-- **Between trials of the same runner**: trial medians of the error differ by 8.8 ms (median
-  |difference|, 104 pairs) between trials with consecutive numbers and by 23.7 ms between trials of
-  the same speed more than six numbers apart [ankle 6.0 and 9.0]. So neighbours mostly share the
-  runner, and the offset is personal. SD of one trial median (2–4 steps) about the personal offset:
-  9.2 ms; smallest change between two trials detectable at 95%: 25 ms [ankle 6.3 and 17 ms].
-  About one neighbour pair in six probably spans two runners, so these figures are a little too large.
+For two trials of one runner at one speed, the change in median contact time measured by the page
+is compared with the change measured by the photocells; the error of that change is recorded and
+its 95th percentile (absolute) is the smallest change that can be trusted. Any bias the runner's
+signal shape shares between the two trials cancels. Runners from the sensor signature (above); all
+pairs within a runner; random pairs across runners for the between-runner figure. 256 Hz pipeline,
+pairing by order, 2–7 steps per trial. An earlier estimate from resampled step errors (21 / 7 ms)
+assumed independent step errors and constant contact times within a trial and is withdrawn.
 
-**How the argument runs.** The within-trial figures need no assumption (a trial is one runner).
-They predict the scatter of a trial median for one runner: 8.5 ms (both feet). Neighbouring trial
-numbers give 8.9 ms (95% CI 7.0 to 11.9), so the prediction holds. That neighbours share the
-runner is tested by shuffling the trial numbers within each speed (10 000 times): the median
-|difference| is 8.5 ms in the real order and 20.5 ms shuffled (2.5th percentile 16.9), p 0.0001
-[right foot alone 8.8 against 21.7; ankle 6.0 against 9.7, p 0.0004]. What this confirms is the
-repeatability for trials of 2–4 steps. It does not confirm the longer runs below.
+| Pairs | n | median \|error\| | 90th | 95th (bootstrap CI) | 97.5th | both trials ≥ 3 steps: n, 95th |
+|---|---|---|---|---|---|---|
+| Lower back, both feet, same runner | 295 | 7 ms | 21 | 26 (23–33) | 35 | 291, 27 |
+| Lower back, both feet, other runners | 5398 | 21 | 48 | 57 | 63 | |
+| Lower back, right foot, same runner | 295 | 12 | 34 | 50 (35–59) | 61 | 156, 56 |
+| Lower back, right foot, other runners | 5418 | 25 | 57 | 66 | 74 | |
+| Ankle, same runner | 301 | 6 | 17 | 21 (18–23) | 25 | 75, 18 |
+| Ankle, other runners | 5335 | 10 | 29 | 35 | 39 | |
 
-**Runs with more steps (estimate, `longer()` in the same script).** The dataset has 2–4 steps per
-foot and trial, far fewer than a training run. The random error of one step is taken from inside
-the trials (errors about the trial mean, both feet, corrected for the few steps): SD 17.6 ms
-[right foot alone 14.4; ankle 10.9]. Drawing n such errors at random and taking their median
-reproduces the observed scatter of a trial median (8.5 ms expected, 8.9 ms observed), which leaves
-a run-to-run term of 2.4 ms. Smallest change between two runs detectable at 95%:
+With trial means instead of medians: both feet 26 ms, right foot 41, ankle 21. The signed error of
+the change has median +0.2 ms and IQR 14 ms with both feet, +1.0 ms and IQR 11 ms at the ankle
+(no bias in a change, as expected). The paper reports the both-feet figures only.
 
-| Steps per run | Lower back, both feet | Lower back, 25 km/h trials only | Ankle |
-|---|---|---|---|
-| 3 | 26 ms | 28 ms | 17 ms |
-| 10 | 16 ms | 14 ms | 10 ms |
-| 20 | 12 ms | 9 ms | 9 ms |
-| 40 | 10 ms | 6 ms | 9 ms |
+Reading: with both feet the lower-back algorithm measures a change between two short runs of one
+runner to within 7 ms half of the time and 26 ms at the 95th percentile; one foot alone is worse
+(50 ms) because its label is uncertain in a third of the trials and it has half the steps. The ankle
+gives 21 ms. Between runners the lower back is at 57 ms and the ankle at 35 ms: the runner bias is
+what the IQR of the table measures. Lubrano et al. report a minimal detectable change of 23 ms for
+the Benson lower-back method on the same data at 800 Hz (Weir 2005 method). Longer windows were not
+tested (the dataset has none).
 
-Only the 3-step row is measured (the walkway is 10 m). The others assume independent step
-errors, steady speed, a sensor that is not remounted, and no change of technique between runs;
-none of this can be checked on 2 s trials.
+## Mean or median over a window? (Dec 2026)
 
-**How sure is the 20-step figure?** The run-to-run term is poorly known. Taking it at the upper
-95% limit of the neighbour scatter: lower back, all speeds, 12 ms becomes 25 ms (run-to-run up to
-8 ms); lower back at 25 km/h (26 neighbour pairs only), 9 ms becomes 42 ms (up to 15 ms); ankle at
-25 km/h (10 pairs), 7 ms becomes 22 ms. Per foot at 25 km/h the point estimates of the run-to-run
-term are 13 ms (right, 17 pairs) and 9 ms (left, 18 pairs), against 0 with both feet together, so
-at one speed the data cannot settle it. Quote the 25 km/h figure as "step error alone".
+The page summarises the contact times of a window as mean (min–max); the statistics above use
+medians. Per trial (pairing by order), the two summaries of the page's own contacts differ by
+2.3 ms (median), 9.9 ms (90th), 21 ms at most at the lower back with both feet, and by 0.0 / 3.3 /
+17 ms at the ankle. Against the photocells, trial mean error −5 ms (IQR 36) versus trial median
+error −12 ms (IQR 36) at the lower back; −3 (IQR 11) versus −4 (IQR 12) at the ankle. The change
+between two runs is the same with means (26 ms) and medians (26 ms) with both feet. On the sled
+sprints, 6-step windows: |mean − median| 3.6 ms median, 6.8 ms 90th, 14 ms at most (a window that
+straddles the slow-down). The mean was kept (maintainer's decision); the median would resist a
+single mis-detected step better and would cost nothing.
 
-**Which speed.** 20 steps at constant speed are realistic at 25 km/h (about 38 m) and not in a
-flying sprint. The step error does not shrink with speed at the lower back (17.7 / 17.4 / 17.5 ms
-at 15 / 20 / 25 km/h, both feet); at the ankle it does (13.4 / 9.2 / 3.6 ms). Whether sharper
-stance edges at sprint speed reduce it at the lower back is a hypothesis to test.
-
-Use: one athlete, one speed. Not across speeds, athletes or legs. Whether the bias drifts with
-fatigue is not tested.
