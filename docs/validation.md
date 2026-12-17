@@ -168,6 +168,11 @@ The "Linear formula" button was removed from the page at the maintainer's reques
 
 ## Paper statistics (Dec 2026, `validation/paper_stats.py`, `validation/paper_figs.py`)
 
+The paper (v7, 2026-12-17) states the between-trial change for the **mean** contact per trial, the quantity the
+page reports: same runner, both feet 95th 26 ms (signed median +1, IQR 17), ankle 21 ms (+2, IQR 11); between
+runners 59 and 36 ms. With the median per trial the 95th percentiles are 26 / 21 / 57 / 35 ms
+(`change_between_trials.py` prints both). The CIs of these percentiles are not quoted in the paper.
+
 `paper_stats.py` writes the table above and the per-step errors to `work/paper_stats.json`
 (`paper_figs.py` draws Fig. 2a from it, and Fig. 2b from the per-pair errors that `change_between_trials.py` keeps in `work/change_between_trials.json`). 95% CIs: bootstrap over trials, 2000 resamples (steps of a
 trial are not independent; runners are not resampled, so the intervals are somewhat narrow). The
@@ -335,8 +340,10 @@ twice). Plus one jog at the sacrum (athlete A) and one sled sprint with the sens
   every step with median contacts within 15 ms of the free-fall rule's but a 2–3× wider spread
   (details and numbers: `docs/algorithms.md` §4c). Since 2026-12-17 the shipped port uses 0.20 s
   (maintainer's decision); on the dataset this moved the Benson row above from 319 steps (79%),
-  +15.0 / 32.5 / 57% to 326 (81%), +14.0 / 28.7 / 59%, 131 of 135 trials paired. The Benson
-  sprint sentences were removed from the paper.
+  +15.0 / 32.5 / 57% to 326 (81%), +14.0 / 28.7 / 59%, 131 of 135 trials paired. Its coverage is below the free-fall
+  rule's 92% because touchdown is searched between two vertical peaks, so the step of the first peak
+  has no touchdown and the first stance of a trimmed trial is lost (absent in 127 of 135 trials, the
+  last in 11), plus the 4 broken trials; one stance of about seven per trial.
 
 ## Smallest change between two runs, measured directly (Dec 2026, `validation/change_between_trials.py`)
 
