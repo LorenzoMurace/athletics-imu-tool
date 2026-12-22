@@ -27,6 +27,7 @@ present and skips the cases otherwise. Keep the file names free of people's name
 | `rec_20261114_122557.txt` | short run | waistband, lower back; mounted upside down vs the bounds | 12 steps, 2.88 steps/s; Original contact 178 ms mean, Linear formula 190 ms; true run length unknown |
 | `rec_20261114_152904.txt` | small bounces | ankle | ankle contacts 250, 255, 315 ms |
 | `rec_20261114_153626.txt` | strides | ankle | ankle contacts 230, 210, 220, 230, 290 ms; strides ~830 ms; swing up to 3–4 g at the ankle |
+| `sprint_20261217_set1…5.txt` | five runs of one session, taken from that day's sets file; sets 1–4 sled-resisted (15, 5, 2 and 2 kg), set 5 a progressive acceleration followed by a slowdown (maintainer, 2026-12-18); set 1 stops while slowing, set 3 starts mid-run, sets 4–5 end walking | lower back | no measured speed or distance; maintainer's estimate: set 5 about 10 m/s, set 4 lower; trial lengths not yet known; used for the tilt closure (`docs/validation.md`) |
 | `squat_a_1…4.txt` | back squats, 2 reps per set; bar leaves the shoulders at the top | barbell | 2 reps each; depth 39–55 cm |
 | `squat_a_5.txt` | back squat at 105 kg, 2 reps; sensor on a plate, hand spin before the set | barbell (plate) | 2 reps, depth 53 cm; the plate turned 1.6 °/s in the one block the gyro-offset estimate trusted, so “up” drifted 38° and one rep of 16 cm was found until the offset self-check (2026-12-16); also the window-independence check |
 | `squat_b_1…3.txt` | back squats, 2 reps per set | barbell | 2 reps each; bar off the shoulders 170–250 ms |

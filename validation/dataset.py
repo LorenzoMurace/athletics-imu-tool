@@ -24,7 +24,9 @@ def _load():
         if not os.path.exists(os.path.join(d, 'data_OJ.mat')):
             raise SystemExit('Dataset not found in %s. Clone it:\n  git clone https://github.com/MyriamLubrano/Running_IMU %s'
                              % (DATASET_DIR, os.path.join(HERE, 'Running_IMU')))
-        _cache['oj'] = sio.loadmat(os.path.join(d, 'data_OJ.mat'))['data_OJ'][0, 0]
+        m = sio.loadmat(os.path.join(d, 'data_OJ.mat'))
+        # the file corrected on 2026-12-19 (left-foot lists per trial) names its variable data_OJ_corretto
+        _cache['oj'] = m['data_OJ_corretto' if 'data_OJ_corretto' in m else 'data_OJ'][0, 0]
         _cache['im'] = sio.loadmat(os.path.join(d, 'data_IMU.mat'))['data_IMU'][0, 0]
     return _cache['oj'], _cache['im']
 

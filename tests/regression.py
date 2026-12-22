@@ -452,6 +452,193 @@ async def case_day(P, c):
     await P.pg.fill('#dayLoad', '')
 
 
+async def case_sprint(P, c):
+    """Simulated sprint with known speed, distance and steps, and a gyroscope that makes "up" drift
+    about 9 degrees over the run (tests/fixtures/README.md): the tilt closure, the trial length, and
+    a set of the day that follows the contact rule."""
+    await P.pg.evaluate('window.__viewer.dayClear(); window.__viewer.rosterClear()')
+    await P.open(os.path.join(FIX, 'sim-sprint.txt'))
+    await P.click('[data-mode="steps"]')
+    await P.click('[data-place="trunk"]')
+    await P.click('[data-method="fall"]')
+    await P.pg.fill('#trialLen', '')
+    await P.pg.wait_for_timeout(200)
+    st = await P.state()
+    v = st['vel']
+    truth(c, 'steps counted over the whole recording', st['an']['nIn'], 34, 0)
+    truth(c, 'peak horizontal speed (m/s), tilt closure on', v['peakH'], 7.77, 1.2)
+    truth(c, 'horizontal distance at the end (m), tilt closure on', v['dEndH'], 42.17, 6.5)
+    report(c, 'closure found the tilt between the two still moments', v['closure'] is not None and 6 < v['closure']['tilt'] < 12, json.dumps(v['closure']))
+    gold(c, 'peak speed, distance (closure on)', [round(v['peakH'], 2), round(v['dEndH'], 1)], 0.05)
+    await P.pg.evaluate('window.__noClosure = true; window.__viewer.set(null, null)')
+    await P.pg.wait_for_timeout(200)
+    v0 = (await P.state())['vel']
+    await P.pg.evaluate('window.__noClosure = false; window.__viewer.set(null, null)')
+    await P.pg.wait_for_timeout(200)
+    report(c, 'without the closure the same recording reads far lower (the error the closure removes)', v0['peakH'] < 5.5 and v0['dEndH'] < 30,
+           'peak %.2f m/s, distance %.1f m without; true 7.77 m/s, 42.2 m' % (v0['peakH'], v0['dEndH']))
+    gold(c, 'peak speed, distance (closure off)', [round(v0['peakH'], 2), round(v0['dEndH'], 1)], 0.05)
+    # a run from a still start that ends quietly is taken to end at rest, until the switch is touched
+    st = await P.state()
+    chip = P.pg.locator('[data-vel="rest"]').first
+    report(c, '“End at rest” is on by default for a run that starts and ends quietly', st['vel']['rest'] is True and await chip.get_attribute('aria-pressed') == 'true')
+    await chip.click(); await P.pg.wait_for_timeout(250)
+    off = (await P.state())['vel']['rest']
+    await chip.click(); await P.pg.wait_for_timeout(250)
+    report(c, 'the switch still turns it off and on', off is False and (await P.state())['vel']['rest'] is True)
+    # the old sum (straight-line removal, acceleration listened to throughout) for the record
+    await P.pg.evaluate('window.__oldSum = true; window.__viewer.set(null, null)')
+    await P.pg.wait_for_timeout(250)
+    vo = (await P.state())['vel']
+    await P.pg.evaluate('window.__oldSum = false; window.__viewer.set(null, null)')
+    await P.pg.wait_for_timeout(250)
+    report(c, 'new sum is at least as close to the true peak speed as the old one', abs(v['peakH'] - 7.765) <= abs(vo['peakH'] - 7.765) + 0.02, 'new %.2f, old %.2f, true 7.77 m/s' % (v['peakH'], vo['peakH']))
+    # step length: the mean is the distance over the steps; single steps do not alternate (true lengths change smoothly)
+    st = await P.state()
+    L = [r['length'] for r in st['an']['rows'][3:20] if r['length'] is not None]
+    zig = max(abs(L[k + 1] - 2 * L[k] + L[k - 1]) for k in range(1, len(L) - 1)) if len(L) > 2 else None
+    truth(c, 'step lengths change smoothly from step to step (m, second difference)', zig, 0, 0.12)
+    report(c, 'analysis and summary give the mean step length and the top speed', 'mean step length' in (await P.pg.inner_text('#metrics')) and 'mean step length' in st['an']['summary'] and 'top speed' in st['an']['summary'])
+    # trial length: only the steps that land within 20 m count
+    await P.pg.fill('#trialLen', '20')
+    await P.pg.wait_for_timeout(300)
+    st = await P.state()
+    T = st['an']['trial']
+    report(c, 'trial length applied', bool(T and T['ok'] and T['closed']), json.dumps(T)[:200])
+    if T and T['ok']:
+        truth(c, 'steps inside the 20 m trial', st['an']['nIn'], 15, 1)
+        truth(c, 'time to 20 m from the first movement (s)', T['time'], 3.70, 0.4)
+        report(c, 'later steps stay in the table, flagged as outside', sum(1 for r in st['an']['rows'] if r['out']) == 34 - st['an']['nIn'])
+        report(c, 'summary and analysis give the time to the distance', ('Time: %.2f s from the first movement' % T['time']) in st['an']['summary'] and 'time, rough' in (await P.pg.inner_text('#metrics')), '%.2f' % T['time'])
+        report(c, 'summary says which steps the numbers are for', 'Trial: 20 m' in st['an']['summary'] and ('%d steps, ' % st['an']['nIn']) in st['an']['summary'])
+        gold(c, 'trial: steps, mean contact (ms)', [st['an']['nIn'], round(st['an']['ctMean'] * 1000, 1)], 0.5)
+    grey = await P.pg.locator('#metrics tr.out').count()
+    report(c, 'steps after the trial are greyed in the table', grey == 34 - st['an']['nIn'], '%d rows' % grey)
+    # a set of the day carries the trial; changing a setting of the same analysis rewrites it; another mode waits for "Update this set"
+    await P.pg.fill('#whoName', 'Zed')
+    await P.pg.wait_for_timeout(150)
+    report(c, 'the day field mirrors the trial length', await P.pg.input_value('#dayTrial') == '20')
+    await P.click('#dayAdd')
+    d = (await P.state())['day']['sets']
+    report(c, 'set of the day holds the trial and its steps only', len(d) == 1 and d[0]['trial'] == 20 and d[0]['count'] <= st['an']['nIn'] and d[0]['kind'] == 'Lower back contact',
+           json.dumps({k: d[0].get(k) for k in ('kind', 'trial', 'count')}) if d else 'no set')
+    csv = await P.pg.evaluate('window.__viewer.dayCsv()')
+    report(c, 'set of the day keeps the time to the distance (panel, day text, table file)', bool(d) and abs(d[0]['trialTime'] - T['time']) < 1e-6
+           and '\ntime\t' in (await P.pg.inner_text('#dayPanel')) and 'time to' not in (await P.pg.inner_text('#dayPanel')) and ('20 m in %.2f s' % T['time']) in (await P.pg.evaluate('window.__viewer.dayText()'))
+           and csv.splitlines()[0].endswith('trial_m,trial_time_s') and csv.splitlines()[1].endswith('20,%.2f' % T['time']), csv.splitlines()[1][-40:])
+    ptxt = await P.pg.inner_text('#dayPanel'); dtxt = await P.pg.evaluate('window.__viewer.dayText()')
+    report(c, 'a running set counts steps, not reps (panel, table heading, day text)', '\nsteps\t' in ptxt and 'reps' not in ptxt and 'Steps' in (await P.pg.inner_text('#dayTable thead')) and ' steps, best ' in dtxt and '. Steps: ' in dtxt, ptxt[:120].replace('\n', ' | '))
+    report(c, 'panel carries top speed and step length', 'top speed' in ptxt and 'step length' in ptxt)
+    mean_fall = d[0]['mean'] if d else None
+    await P.click('[data-method="benson"]')
+    await P.pg.wait_for_timeout(200)
+    d = (await P.state())['day']['sets']
+    report(c, 'changing the rule to Benson rewrites the set and its summary', d[0]['kind'] == 'Lower back contact, Benson' and 'Benson 2019' in d[0]['summary'] and d[0]['method'] == 'benson' and d[0]['mean'] != mean_fall,
+           json.dumps({k: d[0].get(k) for k in ('kind', 'method', 'mean')}))
+    report(c, 'day summary and table name the rule', 'Benson' in await P.pg.evaluate('window.__viewer.dayText()') and 'Benson' in await P.pg.evaluate('window.__viewer.dayCsv()'))
+    await P.click('[data-method="fall"]')
+    await P.pg.wait_for_timeout(200)
+    d = (await P.state())['day']['sets']
+    report(c, 'back to Original restores the original values', d[0]['kind'] == 'Lower back contact' and abs(d[0]['mean'] - mean_fall) < 1e-9)
+    await P.pg.fill('#dayTrial', '')
+    await P.pg.wait_for_timeout(250)
+    d = (await P.state())['day']['sets']
+    btn = (await P.pg.inner_text('#dayAdd')).strip()
+    report(c, 'clearing the trial length rewrites the set by itself (every setting of the same analysis is followed)', d[0].get('trial') is None and d[0].get('trialTime') is None and d[0]['count'] > 20 and btn == 'In today’s sets', btn)
+    await P.click('[data-mode="jumps"]')
+    d = (await P.state())['day']['sets']
+    report(c, 'another kind of analysis does not rewrite the set; the button offers “Update this set”', d[0]['kind'] == 'Lower back contact' and (await P.pg.inner_text('#dayAdd')).strip() == 'Update this set', d[0]['kind'])
+    await P.click('[data-mode="steps"]')
+    # tapping the set later brings its settings back
+    await P.pg.fill('#trialLen', '20')
+    await P.pg.wait_for_timeout(200)
+
+    await P.open(os.path.join(FIX, 'sim-velocity.txt'))
+    await P.pg.fill('#trialLen', '')
+    await P.pg.wait_for_timeout(150)
+    await P.pg.locator('#dayTable tr[data-id]').first.click()
+    await P.pg.wait_for_timeout(400)
+    st2 = await P.state()
+    report(c, 'tapping the set shows it with its trial length again, unchanged', await P.pg.input_value('#trialLen') == '20' and st2['file'] == 'sim-sprint.txt' and st2['day']['sets'][0]['trial'] == 20 and (await P.pg.inner_text('#dayAdd')).strip() == 'In today’s sets')
+    w = await P.pg.evaluate('document.documentElement.scrollWidth')
+    truth(c, 'no sideways scrolling at 390 px with the trial fields', w, 390, 0)
+    await P.shot('sprint-trial', '#metrics')
+    await P.shot('sprint-day', '#day')
+    # the speed is summed along the body's own forward direction: in the slowdown the steps shorten
+    st = await P.state()
+    R = [r for r in st['an']['rows'] if r.get('speed') is not None and r.get('length') is not None]
+    kf = max(range(len(R)), key=lambda k: R[k]['speed'])
+    report(c, 'speed summed along the body’s forward direction; no step after the fastest is longer than the longest before it (+0.1 m)',
+           st['vel']['along'] >= 1 and kf + 2 < len(R) and max(r['length'] for r in R[kf + 1:]) <= max(r['length'] for r in R[:kf + 1]) + 0.1,
+           'fastest no. %d of %d' % (kf + 1, len(R)))
+    # distance to the stop: the measured distance from still to still (true 42.17 m) constrains the sum
+    await P.pg.fill('#trialLen', '20')
+    await P.pg.wait_for_timeout(300)
+    s0 = await P.state()
+    await P.pg.fill('#stopLen', '42.17')
+    await P.pg.wait_for_timeout(500)
+    s1 = await P.state()
+    top = lambda s: max(r['speed'] for r in s['an']['rows'] if r.get('speed') is not None)
+    truth(c, 'with the distance to the stop: distance at the end (m)', s1['vel']['dEndH'], 42.17, 0.15)
+    truth(c, 'with the distance to the stop: fastest step (m/s; true mean speed of the fastest step)', top(s1), 7.71, 0.08)
+    truth(c, 'with the distance to the stop: time to 20 m (s)', s1['an']['trial']['time'], 3.70, 0.05)
+    report(c, 'the distance to the stop brings the fastest step and the 20 m time closer to the truth', abs(top(s1) - 7.71) < abs(top(s0) - 7.71) and abs(s1['an']['trial']['time'] - 3.70) < abs(s0['an']['trial']['time'] - 3.70),
+           'fastest %.2f -> %.2f (true 7.71), 20 m in %.2f -> %.2f s (true 3.70)' % (top(s0), top(s1), s0['an']['trial']['time'], s1['an']['trial']['time']))
+    report(c, 'summary says the distance was given and what the sensor summed', 'Measured: distance to the stop 42.17 m (the sensor alone summed' in s1['an']['summary'] and 'the speeds were multiplied by 1.1' in s1['an']['summary'])
+    await P.pg.fill('#stopLen', '90')
+    await P.pg.wait_for_timeout(400)
+    s2 = await P.state()
+    report(c, 'a distance more than 40% off is not used, and the summary says so', abs(top(s2) - top(s0)) < 1e-6 and 'Not used' in s2['an']['summary'])
+    # time at a mark: 20 m in 3.70 s (true), alone and together with the distance to the stop
+    await P.pg.fill('#stopLen', '')
+    await P.pg.fill('#markLen', '20'); await P.pg.fill('#markTime', '3.70')
+    await P.pg.wait_for_timeout(500)
+    s3 = await P.state()
+    truth(c, 'time at a mark alone: time to 20 m (s)', s3['an']['trial']['time'], 3.70, 0.06)
+    truth(c, 'time at a mark alone: fastest step (m/s)', top(s3), 7.71, 0.08)
+    truth(c, 'time at a mark alone: distance at the end (m)', s3['vel']['dEndH'], 42.17, 0.5)
+    await P.pg.fill('#stopLen', '42.17')
+    await P.pg.wait_for_timeout(500)
+    s4 = await P.state()
+    truth(c, 'mark and stop distance: time to 20 m (s)', s4['an']['trial']['time'], 3.70, 0.06)
+    truth(c, 'mark and stop distance: distance at the end (m)', s4['vel']['dEndH'], 42.17, 0.15)
+    truth(c, 'mark and stop distance: fastest step (m/s)', top(s4), 7.71, 0.08)
+    report(c, 'summary states the mark, what the sensor had by then, and the change', '20 m in 3.70 s (the sensor alone was at' in s4['an']['summary'] and 'multiplied by' in s4['an']['summary'],
+           'mark alone: fastest %.2f, end %.1f m, 20 m in %.2f s | both: fastest %.2f, 20 m in %.2f s' % (top(s3), s3['vel']['dEndH'], s3['an']['trial']['time'], top(s4), s4['an']['trial']['time']))
+    await P.pg.fill('#markTime', '30')
+    await P.pg.wait_for_timeout(400)
+    report(c, 'a mark time after the end of the run is not used', 'Not used: the run ends before that time.' in (await P.state())['an']['summary'])
+    await P.pg.fill('#markLen', ''); await P.pg.fill('#markTime', '')
+    await P.pg.wait_for_timeout(300)
+    truth(c, 'no sideways scrolling at 390 px with the stop field', await P.pg.evaluate('document.documentElement.scrollWidth'), 390, 0)
+    await P.pg.fill('#stopLen', '')
+    await P.pg.wait_for_timeout(300)
+    # load and distance together make a sled trial; the kilograms do not come along from a lift
+    report(c, 'Steps on the lower back shows a sled load field, empty after lifting', await P.pg.is_visible('#loadBox') and (await P.pg.inner_text('#loadLabel')) == 'Sled load' and await P.pg.input_value('#barLoad') == '')
+    await P.pg.fill('#barLoad', '10')
+    await P.pg.wait_for_timeout(300)
+    d = (await P.state())['day']['sets']
+    summ = (await P.state())['an']['summary']
+    dtxt = await P.pg.evaluate('window.__viewer.dayText()'); csv = await P.pg.evaluate('window.__viewer.dayCsv()')
+    report(c, 'load and distance typed: the set becomes a sled trial (kind, summary, day text, table file)',
+           bool(d) and d[0].get('sled') is True and d[0]['load'] == 10 and d[0]['trial'] == 20 and d[0]['kind'].endswith(', sled')
+           and 'Sled trial: 10 kg on the sled over 20 m.' in summ and 'sled 10 kg' in dtxt and ',10,' in csv.splitlines()[1],
+           json.dumps({k: d[0].get(k) for k in ('kind', 'sled', 'load', 'trial')}) if d else 'no set')
+    truth(c, 'no sideways scrolling at 390 px with a sled trial', await P.pg.evaluate('document.documentElement.scrollWidth'), 390, 0)
+    await P.shot('sprint-sled', '#day')
+    await P.pg.fill('#barLoad', '')
+    await P.pg.wait_for_timeout(300)
+    d = (await P.state())['day']['sets']
+    report(c, 'load removed: an ordinary sprint again', bool(d) and not d[0].get('sled') and d[0]['load'] is None and d[0]['kind'] == 'Lower back contact')
+    await P.pg.fill('#barLoad', '10')
+    await P.click('[data-mode="bar"]')
+    report(c, 'the sled load does not follow into lifting', await P.pg.input_value('#barLoad') == '')
+    await P.click('[data-mode="steps"]')
+    await P.pg.fill('#trialLen', '')
+    await P.pg.evaluate('window.__viewer.dayClear(); window.__viewer.rosterClear()')
+    await P.pg.fill('#whoName', '')
+
+
 async def case_ui(P, c):
     """Phone layout and controls."""
     await P.open(os.path.join(FIX, 'sim-snatch.txt'))
@@ -469,13 +656,82 @@ async def case_ui(P, c):
     for sel in ['.p3 button[aria-label="Zoom in"]', '.p3 button[aria-label="Zoom out"]', '.p3 button[aria-label="Reset zoom and position"]', '[data-method="fall"]', '[data-method="benson"]', '[data-lift="squat"]', '[data-lift="jump"]',
                 '[data-lift="snatch"]', '[data-lift="lpss"]', '[data-lift="up"]', '[data-place="thigh"]']:
         report(c, 'control exists ' + sel, await P.pg.locator(sel).count() == 1)
+    report(c, 'two contact rules are offered, and Lee 2010 is not one of them', await P.pg.locator('[data-method]').count() == 2 and await P.pg.locator('[data-method="lee"]').count() == 0 and 'Lee' not in await P.pg.inner_text('body'))
     report(c, 'lifting mode button reads Lifting', (await P.pg.inner_text('[data-mode="bar"]')).strip() == 'Lifting')
     report(c, 'leg press button reads LPSS (push and release only)', (await P.pg.inner_text('[data-lift="lpss"]')).strip() == 'LPSS')
 
 
+async def case_shared_contact(P, c):
+    """A stretch between two flights that holds two counted landings is nobody's contact time:
+    no value for either step, the flight after it for the last one only, a note, and the mean
+    without it (2026-12-21; before, both steps showed the whole stretch, 554 ms twice in set 5)."""
+    f = os.path.join(ROOT, 'data', 'examples', 'bounds_lower_back.txt')
+    if need(f):
+        await P.open(f)
+        await P.click('[data-mode="steps"]')
+        await P.click('[data-place="trunk"]')
+        await P.click('[data-method="fall"]')
+        st = await P.state()
+        rows = st['an']['rows']
+        sh = [k + 1 for k, r in enumerate(rows) if r.get('shared')]
+        gold(c, 'bounds example: steps that share a stretch', sh, 0)
+        report(c, 'steps that share a stretch have no contact time', len(sh) >= 2 and all(rows[k - 1]['contact'] is None for k in sh))
+        report(c, 'only the last of them has the flight that follows', all(rows[k - 1]['flight'] is None for k in sh[:-1]) and rows[sh[-1] - 1]['flight'] is not None if sh else False)
+        ct = [r['contact'] for r in rows if r['contact'] is not None]
+        report(c, 'no contact time appears on two steps', len(set(ct)) == len(ct))
+        truth(c, 'mean contact is the mean of the contacts shown (ms)', st['an']['ctMean'] * 1000, sum(ct) / len(ct) * 1000, 0.01)
+        txt = await P.pg.inner_text('#metrics')
+        report(c, 'analysis and summary say which steps have no contact time', ('No contact time for steps %s' % ', '.join(map(str, sh))) in txt and ('No contact time for steps %s' % ', '.join(map(str, sh))) in st['an']['summary'])
+    f = os.path.join(PRIV, 'sprint_20261217_set5.txt')
+    if need(f):
+        await P.open(f)
+        rows = (await P.state())['an']['rows']
+        gold(c, 'set 5: steps', len(rows), 0)
+        gold(c, 'set 5: contact of the first eight steps (ms)', ms_list([r['contact'] for r in rows[:8]]), 2)
+        gold(c, 'set 5: flight of the first eight steps (ms)', ms_list([r['flight'] for r in rows[:8]]), 2)
+        gold(c, 'set 5: interval of the first eight steps (ms)', ms_list([r['interval'] for r in rows[:8]]), 2)
+        ct = [r['contact'] for r in rows if r['contact'] is not None]
+        report(c, 'set 5: no contact time over 300 ms is shown', max(ct) < 0.3, 'longest %.0f ms' % (max(ct) * 1000))
+        report(c, 'set 5: no contact time appears on two steps', len(set(ct)) == len(ct))
+
+
+async def case_lee(P, c):
+    """Port of Lee 2010 (lower back), kept for validation only and not offered in the page (taken out
+    of the interface on 2026-12-21: 118 of 244 steps timed on real recordings, docs/validation.md).
+    The rule is set through the debug hook __viewer.rule('lee'). Simulated steady running with known
+    touchdowns and toe-offs (tests/fixtures/sim-run-foreaft.txt), and the rule's own contacts on the
+    tracked running example as golden values."""
+    await P.open(os.path.join(FIX, 'sim-run-foreaft.txt'))
+    await P.click('[data-mode="steps"]')
+    await P.click('[data-place="trunk"]')
+    await P.pg.evaluate("window.__viewer.rule('lee')")
+    st = await P.state()
+    cs = [x for x in (st['contacts'] or []) if x.get('td') is not None and x.get('to') is not None]
+    report(c, 'the page used Lee 2010', st['method'] == 'lee', str(st['method']))
+    truth(c, 'simulated run: contacts with touchdown and toe-off', len(cs), 16, 0)
+    truth(c, 'simulated run: largest touchdown error (ms)', max(abs(x['td'] - (0.3 + 0.3 * k)) for k, x in enumerate(cs)) * 1000 if len(cs) == 16 else None, 0, 5)
+    truth(c, 'simulated run: largest toe-off error (ms)', max(abs(x['to'] - (0.45 + 0.3 * k)) for k, x in enumerate(cs)) * 1000 if len(cs) == 16 else None, 0, 5)
+    rows = st['an']['rows']
+    truth(c, 'simulated run: steps counted', len(rows), 16, 0)
+    truth(c, 'simulated run: steps with a contact time', sum(1 for r in rows if r['contact'] is not None), 16, 0)
+    truth(c, 'simulated run: mean contact (ms)', st['an']['ctMean'] * 1000 if st['an']['ctMean'] else None, 150, 5)
+    # the simulated sprint has no braking peak above 15 m/s2: the rule cannot run there
+    await P.open(os.path.join(FIX, 'sim-sprint.txt'))
+    st = await P.state()
+    report(c, 'where the rule cannot run the free-fall rule is used', st['method'] == 'fall', str(st['method']))
+    f = os.path.join(ROOT, 'data', 'examples', 'run_lower_back.txt')
+    if need(f):
+        await P.open(f)
+        st = await P.state()
+        gold(c, 'running example: rule used', st['method'], 0)
+        gold(c, 'running example: contacts of the rule (ms)', ms_list([x['to'] - x['td'] if x.get('to') is not None else None for x in st['contacts']]), 2)
+    await P.pg.evaluate("window.__viewer.rule('fall')")
+    report(c, 'back to Original', (await P.state())['method'] == 'fall' and await P.pg.get_attribute('[data-method="fall"]', 'aria-pressed') == 'true')
+
+
 CASES = [('sample', case_sample), ('velocity', case_velocity), ('thigh', case_thigh), ('bar-any', case_bar_any),
          ('snatch', case_snatch), ('snatch-plate', case_snatch_plate), ('jumpsquat', case_jumpsquat), ('legpress', case_legpress), ('squats', case_squats),
-         ('run-lower-back', case_run_lower_back), ('ankle', case_ankle), ('jumps', case_jumps), ('day', case_day),
+         ('run-lower-back', case_run_lower_back), ('ankle', case_ankle), ('jumps', case_jumps), ('shared-contact', case_shared_contact), ('lee', case_lee), ('sprint', case_sprint), ('day', case_day),
          ('legpress-on-leg', case_legpress_on_leg), ('ui', case_ui)]
 
 

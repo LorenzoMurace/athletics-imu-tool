@@ -42,16 +42,30 @@
    222,
    551,
    199,
-   555,
+   553,
    208,
-   523,
-   177,
-   499,
-   221
+   520,
+   178,
+   498,
+   225
   ]
+ },
+ "lee": {
+  "running example: contacts of the rule (ms)": [
+   350,
+   280,
+   295,
+   255,
+   565,
+   null
+  ],
+  "running example: rule used": "lee"
  },
  "run-lower-back": {
   "contact benson (ms)": [
+   265,
+   175,
+   165,
    205,
    180,
    200,
@@ -65,21 +79,10 @@
    195,
    255
   ],
-  "contact cal (ms)": [
-   188,
-   186,
-   188,
-   189,
-   190,
-   189,
-   186,
-   188,
-   191,
-   190,
-   197,
-   195
-  ],
   "contact fall (ms)": [
+   null,
+   200,
+   184,
    173,
    167,
    174,
@@ -94,6 +97,9 @@
    192
   ],
   "interval (ms)": [
+   330,
+   345,
+   285,
    335,
    325,
    335,
@@ -106,6 +112,57 @@
    365,
    370,
    null
+  ]
+ },
+ "shared-contact": {
+  "bounds example: steps that share a stretch": [
+   3,
+   4
+  ],
+  "set 5: contact of the first eight steps (ms)": [
+   null,
+   null,
+   236,
+   251,
+   201,
+   188,
+   118,
+   187
+  ],
+  "set 5: flight of the first eight steps (ms)": [
+   null,
+   102,
+   83,
+   89,
+   81,
+   148,
+   68,
+   86
+  ],
+  "set 5: interval of the first eight steps (ms)": [
+   335,
+   390,
+   295,
+   225,
+   390,
+   255,
+   230,
+   200
+  ],
+  "set 5: steps": 46
+ },
+ "sprint": {
+  "peak speed, distance (closure off)": [
+   4.91,
+   25.5
+  ],
+  "peak speed, distance (closure on)": [
+   6.89,
+   37.3
+  ],
+  "trial: steps, mean contact (ms)": [
+   16,
+   99.1
   ]
  },
  "squats": {
@@ -184,22 +241,26 @@
  },
  "velocity": {
   "vel info": {
+   "aFirst": 25,
+   "aLast": 999,
+   "along": 0,
    "atRest": true,
    "clipped": false,
    "dDown": -0.0,
-   "dEndH": 0.659,
-   "dEndUp": 0.788,
-   "dH": 0.719,
-   "dUp": 0.788,
+   "dEndH": 0.736,
+   "dEndUp": 0.785,
+   "dH": 0.736,
+   "dUp": 0.785,
    "dur": 4.995,
-   "endH": 0.031,
-   "endUp": 0.001,
+   "endH": 0,
+   "endUp": 0,
    "flights": 0,
    "level": false,
    "peakDown": -0.0,
-   "peakH": 1.446,
+   "peakH": 1.464,
    "peakUp": 1.949,
-   "rest": false,
+   "resid": 0.001,
+   "rest": true,
    "still": 2
   }
  }

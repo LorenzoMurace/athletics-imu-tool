@@ -140,7 +140,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; -webkit-user-select: 
 .day-row .who::placeholder { color: var(--muted); }
 .day-row .who:focus-visible, .day-row .kg input:focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
 .day-row .kg { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 15px; }
-.day-row .kg input { width: 64px; height: 40px; padding: 0 8px; font: inherit; text-align: center; color: var(--ink); background: var(--btn); border: 0; border-radius: 8px; }
+.day-row .kg input { width: 58px; height: 40px; padding: 0 8px; font: inherit; text-align: center; color: var(--ink); background: var(--btn); border: 0; border-radius: 8px; }
 .day .chips { margin-top: 8px; }
 .day .chips .chip { height: 34px; padding: 0 12px; font-size: 15px; }
 .day .chips .chip[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
@@ -192,6 +192,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .tbl td:first-child { font-weight: 500; }
 .tbl td { white-space: nowrap; }
 .tbl td + td, .tbl th + th { padding-left: 6px; }
+.tbl tr.out td { color: var(--muted); font-weight: 400; }
 .empty { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
 .analysis .share { margin-top: 12px; height: 36px; padding: 0 14px; font-weight: 500; font-size: 15px; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 8px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
@@ -245,6 +246,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
       <input class="who" id="whoName" type="text" maxlength="30" autocomplete="off" placeholder="Who’s going" aria-label="Name of the athlete going next" list="whoList">
       <datalist id="whoList"></datalist>
       <label class="kg"><input id="dayLoad" type="number" inputmode="decimal" min="0" step="0.5" placeholder="load" aria-label="Load for the next set, kilograms">kg</label>
+      <label class="kg"><input id="dayTrial" type="number" inputmode="decimal" min="0" step="1" placeholder="trial" aria-label="Length of the sprint trial for the next set, metres">m</label>
       <button class="small" id="dayAdd" type="button">Add this recording</button>
     </div>
     <p class="empty" id="dayHint"></p>
@@ -318,6 +320,9 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
         <button type="button" id="thrAuto">Auto</button>
       </div>
       <label class="thr" id="loadBox" style="display:none"><span id="loadLabel">Load</span> <input id="barLoad" type="number" inputmode="decimal" min="0" step="0.5" placeholder="0" aria-label="Load on the bar in kilograms"> kg</label>
+      <label class="thr" id="stopBox"><span>Distance to the stop</span> <input id="stopLen" type="number" inputmode="decimal" min="0" step="1" placeholder="none" aria-label="Measured distance in metres from the start to where the runner stands still again; makes the speeds agree with it"> m</label>
+      <span class="thr" id="markBox"><span>Time at a mark</span> <input id="markLen" type="number" inputmode="decimal" min="0" step="1" placeholder="m" aria-label="Marked distance from the start, in metres"> m in <input id="markTime" type="number" inputmode="decimal" min="0" step="0.01" placeholder="s" aria-label="Measured time from the first movement to that mark, in seconds"> s</span>
+      <label class="thr" id="trialBox"><span>Trial length</span> <input id="trialLen" type="number" inputmode="decimal" min="0" step="1" placeholder="all" aria-label="Length of the sprint trial in metres; empty counts every step"> m</label>
     </div>
     <div id="metrics"></div>
     <button type="button" class="share" id="share">Share summary</button>

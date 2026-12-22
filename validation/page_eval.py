@@ -3,6 +3,7 @@
     python3 validation/page_eval.py lb trunk fall     # lower back, Original rule
     python3 validation/page_eval.py lb trunk cal      # lower back, Linear formula
     python3 validation/page_eval.py lb trunk benson   # lower back, Benson 2019
+    python3 validation/page_eval.py lb trunk lee      # lower back, Lee 2010 (not offered in the page: set through the debug hook)
     python3 validation/page_eval.py sh leg            # shank (ankle placement)
 
 Writes validation/work/results_<tag>_<rule>.json : {trial file: [[touchdown s, toe-off s], ...]}.
@@ -33,8 +34,12 @@ async def main():
         await pg.wait_for_timeout(400)
         await pg.click('[data-place="%s"]' % place)
         if method:
-            await pg.click('[data-method="%s"]' % method)
-        res = {}
+            # Lee 2010 has no button (taken out of the interface on 2026-12-21, kept for validation): the debug hook sets it
+            if method == 'lee':
+                await pg.evaluate("window.__viewer.rule('lee')")
+            else:
+                await pg.click('[data-method="%s"]' % method)
+        res = {}; fell = []
         for nm in sorted(m for m in meta if m.startswith(tag + '_')):
             async with pg.expect_file_chooser() as fc:
                 await pg.click('#open')
@@ -46,9 +51,15 @@ async def main():
                 a = json.loads(await pg.evaluate('JSON.stringify(window.__viewer.state().an.ankle)')) or []
             else:
                 a = json.loads(await pg.evaluate('JSON.stringify(window.__viewer.state().contacts)')) or []
+            # Lee 2010: where the rule cannot run the page shows the Original rule's contacts;
+            # those are not Lee's and are stored as no events
+            if method == 'lee' and await pg.evaluate('window.__viewer.state().method') != 'lee':
+                fell.append(nm); a = []
             res[nm] = [[c.get('td'), c.get('to')] for c in a]
         json.dump(res, open(OUT, 'w'))
         print('%d trials -> %s' % (len(res), os.path.relpath(OUT, ROOT)), errs[:3])
+        if method == 'lee':
+            print('the rule did not run in %d trials (stored as no events): %s' % (len(fell), ' '.join(fell)))
         await b.close()
 
 asyncio.run(main())

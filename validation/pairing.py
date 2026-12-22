@@ -99,11 +99,28 @@ def _lay(C, dur, seq, strides, offsets):
     return best and best[:2]
 
 
+def _why(C, TO, dur, j, st, step):
+    """Why a photocell stance has no paired contact: where it would be in the recording, from the nearest
+    detected contact and the photocell stride (step = time between successive contacts of the sensor).
+    'signal': the stance is not wholly inside the recording (the published trials are cut to the walkway);
+    'inside': it is, and the algorithm returned no contact or no toe-off for it. t0, t1: its estimated span;
+    margin: how far inside the recording the span is (negative = outside), for the sensitivity to that limit."""
+    m = len(C)
+    if 0 <= j < m:
+        t0 = float(C[j])
+    else:
+        near = 0 if j < 0 else m - 1
+        t0 = float(C[near] + (j - near) * step)
+    t1 = t0 + st
+    margin = min(t0, dur - t1)
+    return dict(why='signal' if margin < 0 else 'inside', t0=t0, t1=t1, margin=margin, before=t0, after=dur - t1, detected=bool(0 <= j < m))
+
+
 def pair_lb(path):
     """Lower back: both feet on one sensor. Returns rows R, rows L, coverage {foot: [paired, reference]}, info."""
     meta = json.load(open(META)); res = json.load(open(path))
     rows = {'R': [], 'L': []}; cov = {'R': [0, 0], 'L': [0, 0]}
-    info = dict(trials=len(res), aligned=0, broken=[], no_reference=[], ambiguous_order=0, left_unusable=0, misfit=[])
+    info = dict(trials=len(res), aligned=0, broken=[], no_reference=[], ambiguous_order=0, left_unusable=0, misfit=[], unpaired=[])
     for nm, c in res.items():
         m = meta[nm]
         stR, stL, sdR, sdL = list(m.get('st', [])), list(m.get('stL', [])), list(m.get('sd', [])), list(m.get('sdL', []))
@@ -113,23 +130,25 @@ def pair_lb(path):
         cov['R'][1] += len(stR); cov['L'][1] += len(stL)
         c = [x for x in c if x[0] is not None]
         C = np.array([x[0] for x in c]); TO = [x[1] for x in c]
+        lost = lambda: info['unpaired'].extend(dict(nm=nm, v=m['v'], foot=f, why='trial') for f, x in (('R', stR), ('L', stL)) for _ in x)
         if len(stR) < 1 or len(C) < 1:
-            info['no_reference'].append(nm); continue
+            info['no_reference'].append(nm); lost(); continue
         if broken(C):
-            info['broken'].append(nm); continue
+            info['broken'].append(nm); lost(); continue
         seqs = _sequence(len(stR), len(stL) if left_ok else -1)
         strides = {'R': sdR, 'L': sdL}
         n = len(seqs[0]); offsets = range(-2, len(C) - n + 3)
         cands = [(seq, _lay(C, duration(nm), seq, strides, offsets)) for seq in seqs]
         cands = [(q, b) for q, b in cands if b is not None]
         if not cands:
-            info['broken'].append(nm); continue
+            info['broken'].append(nm); lost(); continue
         cands.sort(key=lambda x: x[1][1])
         if len(cands) > 1 and abs(cands[0][1][1] - cands[1][1][1]) < 0.01:
             info['ambiguous_order'] += 1
         seq, (o, e) = cands[0]
         info['misfit'].append(e); info['aligned'] += 1
         k = {'R': 0, 'L': 0}
+        used = [i for i, f in enumerate(seq) if f != '-']; ends = (used[0], used[-1])   # first and last photocell stance of the trial
         for i, f in enumerate(seq):
             if f == '-':
                 continue
@@ -137,8 +156,12 @@ def pair_lb(path):
             st = stR if f == 'R' else stL
             if 0 <= j < len(C) and TO[j] is not None:
                 per = (C[j + 2] - C[j]) if j + 2 < len(C) else (C[j] - C[j - 2] if j >= 2 else np.nan)
-                rows[f].append(dict(nm=nm, v=m['v'], k=m['k'], est=(TO[j] - C[j]) * 1000, ref=st[r] * 1000, per=per * 1000, step=i, par=j % 2))
+                rows[f].append(dict(nm=nm, v=m['v'], k=m['k'], est=(TO[j] - C[j]) * 1000, ref=st[r] * 1000, per=per * 1000, step=i, par=j % 2, edge=i in ends))
                 cov[f][0] += 1
+            else:
+                sd_ = sdR if f == 'R' else sdL
+                step = (np.mean(sd_) if len(sd_) else np.mean(sdR + sdL) if len(sdR + sdL) else 0.6) / 2.0
+                info['unpaired'].append(dict(nm=nm, v=m['v'], foot=f, i=i, n=len(seq), **_why(C, TO, duration(nm), j, st[r], step)))
     for f in rows:
         med = collections.defaultdict(list)
         for r in rows[f]:
@@ -150,26 +173,30 @@ def pair_lb(path):
 def pair_sh(path):
     """Right shank (above the lateral malleolus): right-foot stances only. Returns rows, coverage, info."""
     meta = json.load(open(META)); res = json.load(open(path))
-    rows = []; cov = [0, 0]; info = dict(trials=len(res), aligned=0, broken=[], no_reference=[], misfit=[])
+    rows = []; cov = [0, 0]; info = dict(trials=len(res), aligned=0, broken=[], no_reference=[], misfit=[], unpaired=[])
     for nm, c in res.items():
         m = meta[nm]; st = list(m.get('st', [])); cov[1] += len(st)
         c = [x for x in c if x[0] is not None]
         C = np.array([x[0] for x in c]); TO = [x[1] for x in c]
+        lost = lambda: info['unpaired'].extend(dict(nm=nm, v=m['v'], foot='R', why='trial') for _ in st)
         if len(C) < 1 or len(st) < 1:
-            info['no_reference'].append(nm); continue
+            info['no_reference'].append(nm); lost(); continue
         if broken(C):
-            info['broken'].append(nm); continue
+            info['broken'].append(nm); lost(); continue
         seq = 'R' * len(st)
         b = _lay(C, duration(nm), seq, {'R': list(m.get('sd', []))}, range(-2, len(C) - len(st) + 3))
         if b is None:
-            info['broken'].append(nm); continue
+            info['broken'].append(nm); lost(); continue
         o, e = b; info['misfit'].append(e); info['aligned'] += 1
         for i in range(len(st)):
             j = o + i
             if 0 <= j < len(C) and TO[j] is not None:
                 per = (C[j + 1] - C[j]) if j + 1 < len(C) else (C[j] - C[j - 1])
-                rows.append(dict(nm=nm, v=m['v'], k=m['k'], est=(TO[j] - C[j]) * 1000, ref=st[i] * 1000, per=per * 1000, step=i, par=0))
+                rows.append(dict(nm=nm, v=m['v'], k=m['k'], est=(TO[j] - C[j]) * 1000, ref=st[i] * 1000, per=per * 1000, step=i, par=0, edge=i in (0, len(st) - 1)))
                 cov[0] += 1
+            else:
+                sd_ = list(m.get('sd', []))
+                info['unpaired'].append(dict(nm=nm, v=m['v'], foot='R', i=i, n=len(st), **_why(C, TO, duration(nm), j, st[i], np.mean(sd_) if len(sd_) else 0.6)))
     med = collections.defaultdict(list)
     for r in rows: med[r['nm']].append(r['per'])
     for r in rows: r['stride'] = float(np.median(med[r['nm']]))

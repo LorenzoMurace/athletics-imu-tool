@@ -72,7 +72,7 @@ the settings it was analysed with. "Add this recording" does the same for an ope
 | `DS` | dataset: `t` (Float64Array of times), `fs`, `N`, `dur`, `gaps`, `groups[]` each `{name, unit, series:[{label, data, on}]}` |
 | `view`, `marks`, `active` | visible time span; marker sample indices `{A, B}`; which marker is selected |
 | `panels[]` | one per plot: `{g, canvas, ctx, sec}` |
-| `AN` | analysis settings and results: `mode` (steps/jumps/bar), `place` (trunk/leg/thigh), `method` (fall/cal/benson), `lift` (squat/snatch/lpss/up), `depth`, `thr`, `res` |
+| `AN` | analysis settings and results: `mode` (steps/jumps/bar), `place` (trunk/leg/thigh), `method` (fall/cal/benson; `lee` only from a debug build, for validation), `lift` (squat/snatch/lpss/up), `depth`, `thr`, `res` |
 | `VEL` | velocity results and options: `rest`, `level`, `axes` (motion/sensor), `info`, `contacts`, `flights`, `bar`, `sag`, `p3`, `method`, `win` |
 | `DS._ori` | cached whole-recording orientation from `recOrient()` (key `r` normal, `b` bar mode) |
 | `V3` | 3D view: `yaw`, `pitch`, `play`, `t` (play head), `speed` |
@@ -88,17 +88,17 @@ the settings it was analysed with. "Add this recording" does the same for an ope
 | `state.js` | `DS`, `FILE`, `view`, `marks`, `panels`, `mini`, `TH`, `AN` (analysis settings and results), `VEL` (velocity results), accessors `full`, `clampSpan`, `nearestIndex`, `windowIdx`, `accTotal`, `grp` |
 | `plot.js` | `readTheme`, `tokenFor`, `sizeCanvas`, `draw` (one rAF for all panels, the strip and 3D), `drawPanel`, `drawMini`, `hitMarker`, `attach` and `attachMini` (pointer, pinch, wheel), `setView`, `zoom`, `setMark`, `placeMark`, `nudge`, `buildPanels`, `hideButton` (localStorage key `wtv-hidden`) |
 | `controls.js` | `changed` (recompute after any change of window or setting), `updateButtons`, `updateReadout`, `updateChips`, contact level (`lvlShow`, `lvlStep`), `depthNow`, `retheme` |
-| `steps.js` | `findContacts` (lower-back free-fall rule), `calibrated` (linear formula), `flightsFrom`, `flightsNow`, Benson 2019 (`bensonCore`, `bensonContacts`), `detectSteps`, `autoThr`, `sagittalGyro`, `ankleStrides`, `thighCycles` |
+| `steps.js` | `findContacts` (lower-back free-fall rule), `calibrated` (linear formula), `flightsFrom`, `flightsNow`, Benson 2019 (`bensonCore`, `bensonContacts`), `detectSteps`, `autoThr`, `sagittalGyro`, `ankleStrides`, `thighCycles`; and the port of Lee 2010 (`leeCore`, `leeContacts`, `localMaxima`), not offered in the page and kept for validation (algorithms §12) |
 | `jumps.js` | `detectJumps` |
 | `orientation.js` | `recOrient` (Mahony filter, still-moment gravity, the up axis, ground-frame acceleration) |
-| `velocity.js` | `addVelocity` (Up/Forward/Side series), `computeVelocity` (the pipeline), `pinned` (drift correction through anchors) |
+| `velocity.js` | `addVelocity` (Up/Forward/Side series), `computeVelocity` (the pipeline), `pinned` (drift correction through anchors; `pinnedShaped` for horizontal speed in running and jumps), `tiltClosure` (tilt of “up” closed between still moments) |
 | `lifts.js` | `barAnchors`, `barCorrect`, `plateArm`, `plateNote` (sensor on a plate), `barReps` (squat, jump squat, snatch, any lift) |
 | `legpress.js` | `legPress` |
-| `analysis.js` | `analyse` (dispatch by mode and placement), `renderAnalysis`, tables (`rangeRows`, `stepRows`, `thighHtml`, `jumpHtml`, `barHtml`, `velocityHtml`, `lpssHtml`), SVG profiles (`profSvg`, `forceSvg`, `powerSvg`), `summaryText`, `share` |
+| `analysis.js` | `analyse` (dispatch by mode and placement), `renderAnalysis`, tables (`rangeRows`, `stepRows`, `thighHtml`, `jumpHtml`, `barHtml`, `velocityHtml`, `lpssHtml`), SVG profiles (`profSvg`, `forceSvg`, `powerSvg`), `summaryText`, `share`, the trial length (`trialNow`, `trialCut`, `trialNote`) and the velocity notes (`anchorNote`, `residNote`, `driftNote`) |
 | `view3d.js` | `V3`, `build3d`, `draw3d`, `togglePlay`, `cursor3d`, views, zoom and pan |
 | `files.js` | `show` (a device into the page), `loadBuffer`, `handleFile`, `recText`, `recFile`, the folder (`DIR`, `pickDir`, `setDir`, `freeName`, `saveToDir`), `dirStore` (IndexedDB), `saveRec`, `downloadRec`, `shareRec` |
 | `live.js` | `BLE`, `SCALE`, `LIVE`, `connect` (Web Bluetooth), `connectSerial` (Web Serial), `ingest` (packet parser), `recStart`, `recStop`, `drawLive`, `liveLoop`, `wake` |
-| `day.js` | `DAY`, `ROSTER`, the sets (`dayAddSet`, `dayMetric`, `dayExtra`, `dayCompare`), rendering (`renderDay`, `dayPanel`, `dayCharts`, `dayTable`, `dayShow`), files (`daySetsText`, `dayAutoSave`, `dayLoadSets`, `daySaveAll`, `dayText`, `dayCsv`), storage (`dayStore`, `dayRestore`) |
+| `day.js` | `DAY`, `ROSTER`, the sets (`dayAddSet`, `dayMetric`, `dayExtra`, `dayCompare`), their settings and updates (`daySig`, `daySync`, `dayUpdateSet`, `dayButton`), rendering (`renderDay`, `dayPanel`, `dayCharts`, `dayTable`, `dayShow`), files (`daySetsText`, `dayAutoSave`, `dayLoadSets`, `daySaveAll`, `dayText`, `dayCsv`), storage (`dayStore`, `dayRestore`) |
 | `main.js` | every listener and observer, the restore of stored state, the sample load, and the `window.__viewer` test hook (stripped in normal builds) |
 
 ## 5. Code map of `src/core.js`
@@ -117,7 +117,7 @@ Top: `connect` (Bluetooth), `connectUsb`, `open`, `file` (hidden input), `notice
 `dayChart`, `dayTable`, `dayNote`. Viewer: `meta`, `devices`, `readout`, `nudgeL`,
 `nudgeR`, `clear`, `zoomOut`, `zoomIn`, `fitAB`, `fitAll`, `mini`, `panels` (host for plot
 panels). Analysis: `analysis`, `winLabel`, `placeSeg`, `methodSeg`, `liftSeg`, `thrBox`
-(`thrDown`, `thrVal`, `thrUp`, `thrAuto`), `loadBox` (`loadLabel`, `barLoad`), `metrics`,
+(`thrDown`, `thrVal`, `thrUp`, `thrAuto`), `loadBox` (`loadLabel`, `barLoad`), `trialBox` (`trialLen`; mirrored by `dayTrial` in the day row), `metrics`,
 `share`. Then `note` (help text, written in `show()`), `toast`.
 
 ## 7. Analysis modes: how a setting is wired

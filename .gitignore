@@ -1,6 +1,7 @@
 # private recordings of real people and a copyrighted paper: never commit
 data/private/
 Wit/
+validation/private_files.json
 # the conference paper is not published with the code
 paper/
 # generated

@@ -41,9 +41,9 @@ photocell contact time.
 
 | Rule | Steps | Median | IQR | Within 20 ms |
 |---|---|---|---|---|
-| Ankle | 276 | −4 ms | 13 ms | 87% |
-| Lower back, free-fall rule | 350 | −12 ms | 40 ms | 45% |
-| Lower back, Benson 2019 port | 285 | +14 ms | 28 ms | 61% |
+| Ankle (right foot) | 304 | −4 ms | 13 ms | 87% |
+| Lower back, free-fall rule (both feet) | 708 | −4 ms | 41 ms | 48% |
+| Lower back, Benson 2019 port (both feet) | 611 | +15 ms | 34 ms | 57% |
 
 Compared trial by trial, without any pairing of steps, the ankle rule is within 20 ms of the
 photocells in 95% of trials (median −3 ms). The lower-back rule is repeatable within a runner
@@ -108,6 +108,10 @@ known answers and golden values on real recordings when they are present. `CLAUD
   Watari, Exley and Ferber, Sensors 19 (2019) 1483, https://doi.org/10.3390/s19071483, following
   the MATLAB adaptation in the REID package of Kiernan, Dunn Siino and Hawkins
   (https://github.com/DovinKiernan/REID_IMU_Running_Event_ID, GPL-3.0).
+- The code also holds a JavaScript port of the method of Lee, Mellifont and Burkett,
+  J Sci Med Sport 13 (2010) 270–273, following the MATLAB re-implementation by Myriam Lubrano published
+  with Lubrano et al. 2026 (https://github.com/MyriamLubrano/Running_IMU, MIT licence). It is used for
+  validation only and is not offered in the page.
 - The other rules (free fall, ankle, thigh, lifts, leg press) are this project's own; they are
   documented in [`docs/algorithms.md`](docs/algorithms.md).
 - Validation data: Lubrano et al., J. Biomech. 206 (2026) 113539,

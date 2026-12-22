@@ -73,6 +73,138 @@ Each acceleration sample is rotated into the ground frame; subtracting gravity g
   acceleration; impacts and bias drift add more. Step speed and length are shown only when a still
   moment anchors the window, and are labelled rough.
 
+### 3a. Tilt closure between still moments (`tiltClosure`, Dec 2026; Steps and Jumps, not Lifting)
+
+Why: on the sprints of 2026-12-17 the page gave peak speeds of 11.6, 11.2 and 15.2 m/s and
+distances up to 126 m. Cause: while the body runs, the orientation kept from the gyroscope drifts
+by 1–2 °/s; at the next still moment “up” was 4–19° off (10° after a 10 s sprint and slowdown).
+One degree leaks 0.17 m/s² of gravity into the horizontal acceleration, so the summed horizontal
+velocity read 16 m/s at the final still moment instead of 0 (32 m/s in the worst run), and the
+straight-line removal of that error by `pinned` cannot give back the shape in between. No samples
+were lost (198.6–198.8 Hz in every file) and neither sensor reached its limit (gyroscope peak
+1668 °/s of 2000, acceleration 15 g of 16); the drift is the sensor’s, not a fault in the sum.
+
+Rule: at every still block the mean ground-frame acceleration must point straight up; the small
+rotation that brings it there is the block’s tilt error (about the two horizontal axes; heading
+cannot be seen). Between two still blocks the error is interpolated in proportion to the rotation
+energy passed (Σ|ω|²), and each acceleration sample is turned back by it before the sum. Before
+the first and after the last still block the nearest block’s error is kept, so a run that does not
+end in a still moment is not corrected. With “End at rest” on, the last 0.25 s counts as a still
+block when its mean total acceleration is within 0.15 g of 1 g. The “Vertical” trace and the
+contacts read on it are not touched (contact times are unchanged). `window.__noClosure = true`
+switches it off.
+
+`VEL.info.resid` is the largest horizontal speed built up from one still moment to the next
+before `pinned` removes it; the page prints it (from 0.5 m/s) as its own check of the window.
+`VEL.info.aLast` is the last anchor: the page and the share summary say when the motion runs on
+after it (not anchored), give no horizontal figures when the window has no anchor at all, and
+flag a peak above 12.5 m/s as drift.
+
+Accuracy (validation.md, “Tilt closure”): one simulation with known truth (peak speed −38% → −13%,
+distance −41% → −13%); real sprints plausible but with no measured reference. Still **rough**.
+
+### 3b. The horizontal sum in running and jumps (Dec 2026: second orientation, `pinnedShaped`, End at rest by default)
+
+Diagnosis on the raw rows of the sprints of 2026-12-17 (validation.md, “Where the speed error
+enters”): no sample is missing (arrival times drift evenly against the sample count, 198.6 Hz true
+rate), no axis reaches its limit (acceleration 11.2 g per axis, rotation 1668 °/s), and no
+constant gyroscope offset explains the tilt (fitted on two sets it does not reduce the third).
+“Up” tips by 10–25° within the one or two hardest seconds of a sprint and then stays. Three
+things followed from the way the sum was built:
+
+1. *The acceleration was listened to all the time* (KP 0.05). While a runner speeds up the
+   acceleration leans forward and “up” follows it, so part of the push is read as tilt: set 5
+   reached 8.4 instead of 9.5 m/s five seconds into the run. Now a second orientation, used for
+   the velocity sum only, listens to the acceleration inside still blocks alone. The first one
+   still feeds the Vertical trace and the contacts (unchanged), and is the only one when the
+   window has no still block.
+2. *The speed left at the closing still moment was taken off as a straight line in time*
+   (`pinned`). The error builds up where the tilt does, late and fast. `pinnedShaped` takes it
+   off in that shape: tilt ∝ s = rotation energy passed so far in the span (Σ|ω|²), speed error
+   ∝ running sum of s. Vertical velocity keeps `pinned`.
+3. *An end that is walking gives a poor reading of “up”* over a quarter second; with the
+   straight-line removal that reading decided the result (unloaded sled sprint: 10.5 m/s with it,
+   5.9 without). With the shaped removal the result is the same with and without it (6.7 / 6.8;
+   set 5: 9.7 / 9.6; set 4: 8.5 / 8.4; set 2: 7.8 / 7.8), so the two routes check each other.
+
+“End at rest” is on by default in Steps (lower back, ankle) when the window has a still block and
+its last quarter second is quiet (total acceleration within 0.15 g of 1 g on average, rotation
+under 120 °/s); a recording that stops mid-run keeps it off and the page says the end is not
+anchored. Once the switch is touched it stays as set (`VEL.restSet`); a set of the day restores
+its own. `window.__oldSum = true` brings back the old sum for comparison.
+
+Accuracy: still **no measured reference**. See validation.md for what supports it and what does not.
+
+### 3c. Running on the lower back: speed along the body's forward direction (Dec 2026, 2026-12-18)
+
+The sum of 3b keeps a compass direction from the gyroscope alone. In a sprint that direction
+swings in the same hard seconds in which "up" tips: on the sprints of 2026-12-17 the runner's
+forward axis, as the page saw it, ended 25 to 58 degrees away from the direction of the first
+steps although the runs were straight. The braking was then subtracted in another direction than
+the one the speed had been built in, the speed stayed too high through the slowdown (step
+lengths of 2.4 m after a top of 2.0 m in set 5), and several m/s were left at the closing still
+moment for the final correction to spread.
+
+For Steps on the lower back the horizontal speed is therefore summed along the body:
+
+1. Per stretch between two still moments (and after the last one) in which the sum of 3b reaches
+   2 m/s. Other stretches keep 3b.
+2. The direction of travel over the first 1.5 s after that (mean horizontal velocity of 3b, when
+   drift is still small) is turned into the sensor's frame with the gyroscope-only orientation
+   and averaged: a forward axis fixed in the sensor, and so in the pelvis.
+3. At every sample that axis is turned back into the ground frame; its horizontal part, averaged
+   over 0.6 s (the pelvis swings within a stride), is the direction of travel now.
+4. The horizontal acceleration (after the tilt closure of 3a) along that direction is summed.
+   Between two still moments the speed left at the second is removed with the shape of 3b
+   (`pinnedShaped`); `info.resid` reports it before removal.
+5. The velocity shown is that speed in the fixed early direction (the path is drawn straight).
+   The sideways part is not summed.
+
+It assumes the sensor stays put on the belt and the pelvis points, on average over a stride,
+where the runner goes. The change of trunk lean from the start (deep) to upright running is a
+rotation about the side axis: it does not move the horizontal direction of the forward axis, and
+its effect on gravity is what 3a closes at the still moments. What it cannot repair: a tilt
+error about the side axis in mid-run still leaks into the forward speed (about 0.17 m/s per
+degree and second). Debug switch `window.__noAlong`. Accuracy on real runs: not measured against
+a reference; see docs/validation.md.
+
+### 3d. Distance to the stop (`stopNow`, 2026-12-19; Steps, lower back)
+
+A trunk sensor has no moment of known speed inside a run, so the speed in mid-run is uncertain by
+1–3 m/s whatever the integration does, and every published method that does better adds a
+measurement from outside (docs/validation.md). The field “Distance to the stop” takes one: the
+measured distance in metres from the start to where the runner stands still again.
+
+- Applied to the stretch of 3c with the longest summed distance, and only when that stretch ends
+  in a still moment (or End at rest closes it).
+- Form of the correction (changed 2026-12-20 after the maintainer objected to 0.2 m/s left on
+  the simulation). One measurement: the speed is multiplied by a = measured / summed. A tilt
+  error that follows the trunk lean leaks gravity in proportion to the acceleration, which is a
+  scale on the speed, and a scale keeps the speed at zero where it is zero. The first version
+  (2026-12-19) added a parabola c · s(1 − s) instead; it left 0.17 m/s RMS per step on the
+  simulation against 0.01 for the scale, and was a choice argued from real runs without data.
+- Not applied when the factor is outside 0.6–1.67 (typing error, wrong stretch); the summary
+  says so. `info.stop` = {given, mark, sum, markSum, used, why, scale, add}. The summary states
+  what was given, the sensor's own sum and the factor.
+- The setting is part of a set's settings (“Update this set” after typing it).
+
+**Time at a mark** (`markNow`, 2026-12-20): a marked distance d (m) and the measured time T (s)
+from the first movement to it. First movement = the last sample under 0.5 m/s before the speed
+passes 2 m/s, the same start the trial time uses. It fixes ∫v dt = d over [start, start + T].
+
+- Alone: the factor a = d / (distance summed up to T).
+- With the distance to the stop: two conditions, two terms, a · v + c · s(1 − s)(1 − 2s), s the
+  share of the stretch's rotation energy. The second term raises the first half and lowers the
+  second (or the reverse). A plain parabola cannot be separated from the factor when the mark
+  is near the middle of the run.
+- Not used when T is after the end of the stretch (`late`), when the mark is too close to the
+  start or the stop to separate the terms (`close`), or when the factor is outside 0.6–1.67 or the
+  second term exceeds 40% of the fastest speed (`far`). `info.stop.mark`, `.markSum` (where the sensor alone was at T).
+- A hand stopwatch started on the “go” includes the reaction time; the page's start is the first
+  movement. 0.1 s on 20 m is about 0.2 m/s on the speed up to the mark.
+
+Accuracy: on the simulation only (below); on real runs unvalidated.
+
 ## 4. Steps, lower back
 
 Sensor on the sacrum (taped to skin) or waistband. Landings = peaks of total acceleration above an
@@ -82,15 +214,37 @@ flight, speed and length (rough).
 
 ### 4a. Original (free-fall rule, `findContacts`) — default
 
+*A variant of the sacral vertical-acceleration threshold methods (Day et al. 2021; Patoz et al. 2022), with the level set per recording and both events timed on the unfiltered signal.*
+
 On the ground-frame vertical acceleration `av` (g), 10 Hz low-pass `af`:
 - Peaks of `af` > 1.5 g, ≥ 0.15 s apart.
 - Flight floor: `TH` = 20th percentile of `af` between first and last peak + 0.5 g, clamped to
   0.2–0.8 g (default 0.3).
 - **Toe-off**: first downward crossing of `TH` after the peak on `af`, then re-timed on the raw
   signal (nearest raw crossing within ±40 ms). The low-pass only chooses which fall it is.
-- **Touchdown**: walk back from the peak to where `af` < `TH`; then, on the raw signal, the foot
-  of the steep rise to 2 g (interpolated crossing of `TH`).
+- **Touchdown**: walk back from the peak to where `af` < `TH`; then, on the raw signal, take the
+  first sample above 2 g (searched from 50 ms before that point) and follow the rise back while
+  each earlier sample is lower. If the rise reaches `TH`, touchdown is the interpolated crossing.
+  If it starts above `TH` (a single sample that fails to decrease stops the walk; 44% of dataset
+  contacts), the mean slope from that sample to the 2 g sample (over at least two samples where
+  the rise continues) is extended down to `TH`, never earlier than the last upward crossing of
+  `TH` before it (since 2026-12-22; before, touchdown was the sample where the walk stopped,
+  which read those contacts 20 ms short). Comparison of variants: `docs/validation.md`, “Lower-back
+  rule: where initial contact is read”.
 - Flights = toe-off to next touchdown (`flightsFrom`).
+- Which step a contact belongs to (`stepRows`, 2026-12-21): a contact is the stretch between two
+  flights, and a step takes the first stretch its landing peak lies in (30 ms of margin either
+  side). A stretch that holds one counted step is that step’s contact time. A stretch that holds
+  two or more is nobody’s: those steps show “–” for contact (`row.shared`), only the last of
+  them keeps the flight that follows the stretch, the stretch gets no bar under the trace, and
+  the steps are named in a note and in the share summary (`sharedNote`, `res.shared`). The mean
+  contact, the set of the day and its file take the steps with a contact time only. Step count,
+  step time, speed and length do not depend on it. This happens in the first steps of a start,
+  where the vertical acceleration does not fall to the flight floor between two landings, and
+  where one landing is counted as two steps (two peaks of total acceleration over the threshold
+  inside one contact); the page cannot tell the two cases apart. Before this date every step in
+  the stretch showed the whole stretch as its contact (validation.md, 2026-12-21). `findContacts`
+  and the list it returns (`VEL.contacts`, what the validation scores) are unchanged.
 Same family as Patoz 2022 and Wixted 2010 thresholds. It is precise within a runner (step-to-step
 spread ~7 ms), but each runner gets an offset (−45 to +25 ms), see validation.
 
@@ -137,6 +291,8 @@ the port with a forced fore-aft angle and peak spacing and return its signals (`
 `h2`, `P`, `res`); `bensonContacts.debug` is set only on the `__viewer` line that `build.py` strips.
 
 ## 5. Steps, ankle (`sagittalGyro`, `ankleStrides`)
+
+*2026-12-21: the windows of this rule and of `findContacts` that were counted in samples (8, 4 and 1 samples; 10 samples) are now written in time (40 ms, 20 ms, 5 ms; 50 ms), identical at 200 Hz. Sources of the parts: swing-peak segmentation as in Aminian et al. 2002, axis by principal component as in Kiernan et al. 2023, touchdown close to Yang et al. 2022; the toe-off criterion is the page’s own. Its accuracy on the dataset is in-sample (see `docs/validation.md`).*
 
 Sensor taped above the outer malleolus, on bone. Recommended for contact time.
 - **Sagittal rotation**: the axis along which the gyroscope varies most (power iteration on the
@@ -356,7 +512,14 @@ LPSS → release speed; lower back or ankle → contact time per step (ms, short
 rate per step when no contact could be read); thigh → cycle rate (/s); Jumps → height (cm).
 Best = max (min for contact) and mean over the reps. A set is compared only with the same
 person's earlier sets of the same kind: change of best and of mean from the previous one, and
-whether its best is the person's best of the day so far. With a load, peak power per rep is kept
+whether its best is the person's best of the day so far. Lower-back contacts read with Benson's
+rule are their own kind (“Lower back contact, Benson”), never compared with the free-fall rule's:
+the two differ by tens of ms on the same steps. With a trial length (§14) the values are those of
+the trial's steps. Each set keeps the settings it was analysed with (`sig`, from `daySig`);
+tapping it restores them. While a set is on screen, a change of the contact rule or its level
+rewrites the set, its summary and its file (`daySync`, `dayUpdateSet`); any other difference only
+turns the button into “Update this set”, because load, mode or trial length are often being set
+for the next athlete. With a load, peak power per rep is kept
 too. Each set also keeps the other numbers of the analysis as one value over the reps
 (`dayExtra`): propulsive and peak velocity, velocity loss, depth, mean and peak power for lifts
 (plus jump height and take-off velocity for the jump squat); peak height, drop and catch height
@@ -366,12 +529,110 @@ strength for jumps. The comparison panel lines up the person's sets of the lates
 five) with these numbers and the change from the set before. These are the page's own values,
 so their accuracy is that of the mode (§§4–10).
 
+## 14. Trial length for sprints (`trialNow`, `trialCut`, `trialNote`, Dec 2026)
+
+Field “Trial length” (m) in the analysis (Steps, lower back or ankle) and “m” in Today, mirrored
+like the load. Empty = every step counts (as before).
+
+- Distance = horizontal displacement from the last still moment before the run (`VEL.anchors`;
+  with several groups of steps between still moments, the group with most steps is the run).
+- Steps of the trial = landings after that still moment and before the distance is reached
+  (`res.in`, `res.nIn`; `rows[k].out` marks the others, shown grey). Count, rates, intervals,
+  hardest landing, contact, flight and speed, the share summary and the set of the day are taken
+  over them only. The last step of the trial gives its contact but not its flight or speed, which
+  run on to the next landing.
+- Not applied, with the reason shown, when the window has no still moment before the run, or the
+  summed distance never reaches the length.
+- Step length (`stepRows`): half the distance covered over the step and the one before it. One
+  interval’s distance (speed × interval, `row.dist`) alternates long / short because the step is
+  timed at its highest acceleration peak, early in the contact on one foot and late on the other
+  (validation.md, “Alternating step lengths”). “Mean step length” (`res.lnS`) is the distance over
+  the counted steps divided by their number. “Top speed” is the fastest step (mean speed over one
+  step), not the instantaneous “peak horizontal”, which swings about 1 m/s within a step.
+- Soft landings between counted ones (`detectSteps`): where a gap between two steps is over 1.6
+  times the median of the two intervals before and the two after it, the highest peak in the
+  middle of the gap (30–70%) is counted as a step if it reaches half the threshold and 2 g. On
+  the sprints of 2026-12-17 this fills one step in set 5 (470 ms → 260 + 210) and two in set 2
+  (465, 485 ms); `sim-sprint.txt` keeps its 34.
+- “Time to D m” (`res.trial.time`) is the time from the last sample under 0.5 m/s before the
+  first step to the distance; it inherits the error of the distance. It is shown as a number of
+  the analysis and of the share summary, kept with the set of the day (`set.trialTime`; row
+  “time” of the comparison panel; the distance of each set is in its column heading; the set's line in the
+  day text) and written as the last column, `trial_time_s`, of the
+  day's table file. It is not a stopwatch time: it starts at a speed threshold, not at a gun or a
+  first twitch, and it exists only when at least one counted step lands within the distance.
+- When the contact rule sees more landings inside the trial than pass the step threshold, the note
+  says so: the automatic threshold (40% of the hardest landing) misses the softer first steps of
+  a start (2026-12-17: 13 of 14 and 11 of 17 counted). The − button lowers it.
+
+- Soft first steps (`detectSteps`, 2026-12-18): from the first counted step backwards, the highest
+  peak 0.15 to 0.6 s earlier is counted if it reaches a third of the threshold and 2 g, until half
+  a second passes without one. A progressive start lands far below 40% of the hardest landing:
+  set 5 of 2026-12-17 had its first counted step about 10 m into the run, so a 45 m trial showed
+  16 steps; it now shows 26.
+- The backward search takes the highest peak up to 0.6 s back and can jump over a landing, so
+  the gaps among the added steps (and the one to the first step over the threshold) are checked
+  again (2026-12-20): a gap over 1.8 times the median of its neighbours gets the highest peak in
+  its middle if that reaches a third of the threshold and 2 g. In both gap rules the new step
+  must leave 0.6 of the median interval on either side.
+- A soft first step is a step like any other for the contact rule: it has a contact time when a
+  flight comes before and after its landing, and none when it shares its stretch with another
+  step (§4a, `stepRows`). In set 5 of 2026-12-17 steps 1 and 2 have none; contact times begin
+  at step 3.
+- Step length is the mean distance per step over two strides (the two steps before, this one and
+  the next), because the peak is also late now and then (220, 145, 265, 315, 190 ms for five even
+  steps gave a 2.79 m step with the one-stride mean).
+- Sled trial (`sledNow`, 2026-12-18): in Steps (not thigh) a load in kg together with a trial
+  length makes the set a sled trial: its kind ends in “, sled”, so it is compared with sled
+  trials only; the summary, the day text, the table file (`load_kg`) and the file name carry the
+  load. The load is cleared when switching between Lifting and Steps.
+
+Accuracy: **unvalidated on real runs**. On `sim-sprint.txt` (true: 15 steps, 3.70 s to 20 m) the
+page gives 16 steps and 4.0 s (21 steps and 5.3 s without the tilt closure). Expect two or three
+steps of error; more when no still moment follows the run. Needs a sprint over a measured distance.
+
 ## 12. Things tried and rejected (do not re-propose without new evidence)
 
 - **Schmidt 2016 (shank)**: could not reproduce the paper; published code breaks after the first
   stride. Page's own ankle rule is better on the dataset.
-- **Lee 2010 (lower back, fore-aft)**: −20 ms, IQR 24 with the true axis, but IQR 44 when the
-  axis is found automatically; needs a known mounting.
+- **Lee 2010 (lower back, fore-aft)**: an early trial gave −20 ms and IQR 24 with the true axis,
+  but IQR 44 when the axis was found automatically. On 2026-12-21 the method was implemented as a
+  third selectable rule of the page and taken out of the interface the same day by the maintainer.
+  - *What was built.* `leeCore`, `leeContacts` and `localMaxima` in `steps.js`, a port of the
+    MATLAB function `Lee_2010.m` released with the dataset (Lubrano, repository `Running_IMU`, MIT
+    licence; method of Lee, Mellifont and Burkett, J Sci Med Sport 13 (2010) 270–273). Touchdown is
+    every local maximum of the unfiltered fore-aft acceleration (backwards positive) above 15 m/s²,
+    the higher of two peaks 0.1875 s apart or closer being kept; toe-off is the highest local
+    maximum from 0.08 s after the touchdown to 0.05 s before the next one. No constant was tuned;
+    the peak distance, written as 150 samples at 800 Hz in the published code, is kept as a time.
+    Given the dataset’s own fore-aft axis, the port reproduces MATLAB: 837 of 837 touchdowns and
+    799 of 799 toe-offs within 5 ms on the 125 trials where both return events. The port departs
+    from the published code in dropping a toe-off that would give a contact under 0.05 s or over
+    0.6 s, and in giving no toe-off to a last touchdown within 0.08 s of the end, where the
+    published function stops with an error.
+  - *The axis.* The page takes the fore-aft direction and its sign from the Benson port
+    (`bensonContacts.axis`) and reads the sensor axis closest to it, because the published signal is
+    the axis out of the runner’s back, which leans with the pelvis (19.5° at the median on the
+    dataset). Read along the horizontal fore-aft direction itself the rule fails: 67.5% coverage
+    and IQR 36.0 ms. The running direction is found the wrong way round in 11 of 135 trials (9 at
+    25 km/h), and the rule then returns almost nothing.
+  - *On the dataset*, with the axis found by the page: 644 of 766 stances paired (84.1%), median
+    −19.0 ms [−21, −17], IQR 24.3 ms [21, 30], 41% within 20 ms, and a change from 15 to 20 km/h
+    of −35.8 ms against −32.8 ms by the photocells.
+  - *On eight real recordings* (running example, two sled sprints, five field sprints) it gave a
+    contact time to 118 of 244 steps, where the Original rule gave one to 232 and Benson’s to 224;
+    its touchdown lies about 30 ms after the highest landing peak. This is the reason for the
+    removal: a rule that times half of the steps of a sprint is of no use to the coach, whatever
+    its figures on steady treadmill running.
+  - *What remains.* The page offers no control for it and no text mentions it. The code stays in
+    `steps.js` and the branch in `computeVelocity`, so that the comparison can be repeated; it
+    runs only in a debug build, through `__viewer.rule('lee')` (and `__viewer.lee(fwd, level, peek)`
+    for a known axis or the horizontal reading). To repeat the figures: `python build.py --debug
+    --out build/viewer-test.html`, then `python validation/page_eval.py lb trunk lee`,
+    `python validation/lee_port.py` and `python validation/lee_real.py`; `tests/regression.py -k lee`
+    holds the port to a simulated run with known events. Numbers in full: `validation.md`, “Lee 2010
+    tried as a third lower-back contact rule, and removed”. Do not offer it again without a
+    reference measurement on sprints showing that it times the steps.
 - **Bergamini 2012 (trunk, 2nd derivative of gyro magnitude)**: paper lacks feature details;
   nothing consistent on the maintainer's data.
 - **Lowering the free-fall level**: removes bias but widens spread (floor + 0.0 g: 0 ms, IQR 50).
@@ -382,6 +643,10 @@ so their accuracy is that of the mode (§§4–10).
   nothing after the Linear formula.
 - **Calibration with more signal features** (mean acceleration in contact, time to peak, …): IQR
   18 vs 21 for the two-term formula in cross-validation; not worth the complexity.
+
+- Calibrating the gyroscope (offset, scale, cross-axis, sign asymmetry, acceleration sensitivity)
+  from the tilt found at still moments, to stop “up” from tipping in sprints (2026-12-19): no
+  model improved held-out recordings (docs/validation.md).
 
 ## Lower-back contact level (Nov 2026)
 The level TH has three settings, shown as "Level" under the contact rule:

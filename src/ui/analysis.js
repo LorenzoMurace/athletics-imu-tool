@@ -15,31 +15,67 @@
 
   /* One row per detected landing: time to the next one, the contact it belongs to
      (between the flight before and the flight after), the flight that follows,
-     and the mean horizontal speed and distance until the next landing. */
+     and the mean horizontal speed and distance until the next landing.
+     A contact is the stretch between two flights, so it is one step's contact time only when
+     one counted landing lies in it. Where two or more do (the first steps of a start, with no
+     flight between them: 2026-12-17, set 5, one stretch of 554 ms over the landings at 3.54 and
+     3.88 s was shown as the contact of both; or one landing counted twice), none of them gets
+     a contact time (row.shared), and only the last one gets the flight that follows the
+     stretch. Their intervals, speeds and lengths do not depend on the contact rule. */
 
   function stepRows(res, t) {
     var fl = res.jumps, ev = res.events, vg = grp('Velocity'), cs = VEL.contacts;
-    var hz = vg && VEL.info && (VEL.info.still > 0 || VEL.info.rest) ? vg.series[3].data : null;
-    return ev.map(function (p, k) {
-      var row = { t: t[p], interval: k < ev.length - 1 ? t[ev[k + 1]] - t[p] : null, contact: null, flight: null, speed: null, length: null }, q;
-      if (cs) {
-        var best = null;
-        for (q = 0; q < cs.length; q++) {
+    var hz = vg && VEL.info && (VEL.info.still > 0 || (VEL.info.rest && VEL.restSet)) ? vg.series[3].data : null;
+    var own = [], lastOf = [], x;
+    if (cs) {
+      for (x = 0; x < cs.length; x++) cs[x].steps = 0;
+      ev.forEach(function (p, k) {
+        own[k] = -1;
+        for (var q = 0; q < cs.length; q++) {
           var lo = cs[q].td != null ? cs[q].td : t[cs[q].p] - 0.1, hi = cs[q].to != null ? cs[q].to : t[cs[q].p] + 0.1;
-          if (t[p] >= lo - 0.03 && t[p] <= hi + 0.03) { best = cs[q]; break; }
+          if (t[p] >= lo - 0.03 && t[p] <= hi + 0.03) { own[k] = q; cs[q].steps++; lastOf[q] = k; break; }
         }
+      });
+    }
+    var rows = ev.map(function (p, k) {
+      var row = { t: t[p], interval: k < ev.length - 1 ? t[ev[k + 1]] - t[p] : null, contact: null, flight: null, speed: null, length: null, dist: null }, q;
+      if (cs) {
+        var best = own[k] >= 0 ? cs[own[k]] : null;
         if (best) {
-          if (best.td != null && best.to != null) row.contact = best.to - best.td;
-          for (q = 0; q < fl.length; q++) if (fl[q].t0 === best.to) { row.flight = fl[q].flight; break; }
+          if (best.steps > 1) row.shared = true;
+          else if (best.td != null && best.to != null) row.contact = best.to - best.td;
+          if (lastOf[own[k]] === k) for (q = 0; q < fl.length; q++) if (fl[q].t0 === best.to) { row.flight = fl[q].flight; break; }
         }
       }
       if (hz && row.interval != null) {
         var sum = 0, cnt = 0;
         for (q = p; q < ev[k + 1]; q++) if (hz[q] === hz[q]) { sum += hz[q]; cnt++; }
-        if (cnt) { row.speed = sum / cnt; row.length = row.speed * row.interval; }
+        if (cnt) { row.speed = sum / cnt; row.dist = row.speed * row.interval; }
       }
       return row;
     });
+    /* Step length: half the distance covered over the step and the one before it (the stride).
+       A step is timed at its highest acceleration peak, which on many runners is the impact on
+       one foot and the later push on the other, so successive intervals alternate short and long
+       by tens of ms although the feet land evenly (2026-12-17, set 5: the peak comes about 22 ms
+       after touchdown on one foot and 80 ms on the other; intervals 180 / 255 ms). The distance
+       of one such interval, speed × interval, alternated with it (1.40 / 2.17 m). Timing at the
+       touchdown of the contact rule is no better (135 photocell trials: alternation 30 ms against
+       25 ms, validation/step_timing.py), so the left-to-right split cannot be read from this
+       sensor; over the stride the offset cancels. A real difference between the two legs is
+       averaged away with it. */
+    // over two strides (the two intervals before and the two from this step on) where there are
+    // that many: the peak also lands irregularly now and then (set 5: 220, 145, 265, 315, 190 ms
+    // for five even steps), which one stride does not average out (a 2.79 m step)
+    rows.forEach(function (r, k) {
+      if (r.dist == null) return;
+      var sum = 0, cnt = 0, q, lo = k - 2, hi = k + 1;
+      if (lo < 0) { hi -= lo; lo = 0; }
+      while (hi >= rows.length || (hi > k && rows[hi].dist == null)) { hi--; lo--; }
+      for (q = Math.max(0, lo); q <= hi; q++) if (rows[q].dist != null) { sum += rows[q].dist; cnt++; }
+      r.length = cnt ? sum / cnt : r.dist;
+    });
+    return rows;
   }
 
   /* The shank mostly rotates about one axis (knee and ankle bending). That axis is found
@@ -74,6 +110,103 @@
     return h + '<p class="empty">Each cycle runs from one top of the knee lift to the next, marked by the triangles. Range is how far the thigh rises from its lowest point to the top that follows. Lift is how far the thigh is tipped from where it was at the start of the window, so start standing upright. Up and Down are the peak rotation speeds while lifting and while driving the leg down. Not yet checked on a real thigh recording.</p>';
   }
 
+  /* Trial length (sprints): the distance of the trial in metres, typed like the load of a lift.
+     The steps of the set are then those that land before the sensor has travelled that far, so
+     that the count, the rates, the contact and the flight are those of the trial and not of the
+     slowdown after it.
+     The distance is the horizontal displacement summed from the acceleration (computeVelocity),
+     counted from the last still moment before the run: where two or more groups of steps are
+     separated by still moments, the group with most steps is the run. It needs that still
+     moment (a standing or crouch start in the window); a flying start has no line the sensor
+     can know. The first step of the trial is the first one after that still moment, the last
+     one is the last landing before the distance is reached.
+     Accuracy: unvalidated. The summed distance has no reference recording yet; on the five
+     sprints of 2026-12-17 three ways of summing it differed by about 15% at 20 to 25 m, which is
+     two or three steps. A run that ends in a still moment (stand for a second before Stop) is
+     corrected at both ends; one that does not is summed from the start only and is rougher. */
+
+  // a sprint with both a load and a distance typed is a sled trial (maintainer, 2026-12-18)
+  function sledNow() {
+    var ld = parseFloat($('barLoad').value), d = trialNow();
+    return AN.mode === 'steps' && AN.place !== 'thigh' && ld > 0 && d ? { load: ld, dist: d } : null;
+  }
+
+  function trialNow() { var el = $('trialLen'), v = el ? parseFloat(el.value) : NaN; return v > 0 ? v : null; }
+
+  function trialCut(res, t) {
+    var D = trialNow(), ev = res.events, P = VEL.p3, A = VEL.anchors || [], k, q;
+    if (!D || ev.length < 1) return null;
+    var T = { len: D, ok: false, why: '', far: null, first: 0, last: ev.length - 1 };
+    if (!P || !A.length) { T.why = 'nostill'; return T; }
+    // the run: the group of steps after a still moment that holds most steps
+    var best = -1, bestN = 0;
+    for (k = 0; k < A.length; k++) {
+      var hi = k + 1 < A.length ? A[k + 1] : Infinity, c = 0;
+      for (q = 0; q < ev.length; q++) if (ev[q] > A[k] && ev[q] <= hi) c++;
+      if (c > bestN) { bestN = c; best = k; }
+    }
+    if (best < 0) { T.why = 'nostart'; return T; }
+    var a = A[best], o = a - P.i0, x0 = P.pf[o], y0 = P.ps[o], far = 0, end = -1;
+    for (k = o; k < P.n; k++) {
+      var d = Math.sqrt((P.pf[k] - x0) * (P.pf[k] - x0) + (P.ps[k] - y0) * (P.ps[k] - y0));
+      if (d > far) far = d;
+      if (d >= D) { end = k; break; }
+    }
+    T.start = a; T.far = far;
+    if (end < 0) { T.why = 'short'; return T; }
+    T.end = P.i0 + end;
+    var first = -1, last = -1;
+    for (q = 0; q < ev.length; q++) if (ev[q] > a && ev[q] <= T.end) { if (first < 0) first = q; last = q; }
+    if (first < 0) { T.why = 'nosteps'; return T; }
+    // the first movement: where the horizontal speed last was under 0.5 m/s before the first step
+    var mv = ev[first] - P.i0;
+    while (mv > o && Math.sqrt(P.vf[mv] * P.vf[mv] + P.vs[mv] * P.vs[mv]) > 0.5) mv--;
+    T.ok = true; T.first = first; T.last = last; T.before = first; T.after = ev.length - 1 - last;
+    T.time = t[T.end] - t[P.i0 + mv];
+    T.landings = AN.place === 'trunk' && VEL.contacts ? VEL.contacts.filter(function (c2) { return c2.p > a && c2.p <= T.end; }).length : null;
+    // closed: a still moment follows the run, so the distance is corrected at both ends
+    T.closed = best + 1 < A.length;
+    return T;
+  }
+
+  function trialNote(T, many) {
+    if (!T) return '';
+    var m = function (x) { return (Math.round(x * 10) / 10) + ' m'; };
+    if (T.ok) return 'Trial of ' + m(T.len) + ': the ' + many + ' counted are those that land before the sensor has travelled that far from the last still moment before the run. The time to ' + m(T.len) + ', ' + T.time.toFixed(2) + ' s, runs from the first movement (the last moment the sensor was slower than 0.5 m/s before the first ' + many.replace(/s$/, '') + ') to that distance: it carries the error of the summed distance, a few tenths of a second, so compare it between runs recorded the same way and do not read it as a stopwatch time. ' +
+      (T.after ? T.after + ' later ' + (T.after === 1 ? 'one is' : 'ones are') + ' left out and shown in grey. ' : 'None came after it. ') +
+      (T.landings != null && T.landings > T.last - T.first + 1 ? 'The contact rule sees ' + T.landings + ' landings in the trial, but only ' + (T.last - T.first + 1) + ' are hard enough to pass the threshold, usually because the first steps of a start land softer: lower the threshold with the − button to count them. ' : '') +
+      'The distance is summed from the acceleration and has not been checked against a measured one: expect the cut to be off by two or three ' + many + (T.closed ? '.' : ', more here because no still moment follows the run (stand still for a second before stopping the recording).');
+    if (T.why === 'short') return 'Trial length ' + m(T.len) + ' not applied: the summed distance only reaches ' + m(T.far) + ' in this window, so every ' + many.replace(/s$/, '') + ' is counted.';
+    if (T.why === 'nosteps') return 'Trial length ' + m(T.len) + ' not applied: no ' + many.replace(/s$/, '') + ' lands within it.';
+    return 'Trial length ' + m(T.len) + ' not applied: it is measured from a still moment before the run, and this window has none' + (T.why === 'nostart' ? ' before the first ' + many.replace(/s$/, '') : '') + '. Every ' + many.replace(/s$/, '') + ' is counted.';
+  }
+
+  // where the horizontal velocity stops being held: no still moment at all, or none after the motion
+  function anchorNote() {
+    var v = VEL.info, w = AN.res && AN.res.win; if (!v || !w || AN.mode === 'bar') return '';
+    if (!v.still && !v.rest) return 'There is no still moment in this window, so horizontal velocity and distance are not anchored and are not to be trusted.';
+    var tail = DS.t[w[1]] - DS.t[v.aLast];
+    if (tail > 1) return 'The last still moment is at ' + DS.t[v.aLast].toFixed(1) + ' s, ' + tail.toFixed(1) + ' s before the end of the window: after it horizontal velocity and distance are summed without a correction and drift. Stand still for a second before stopping the recording.';
+    return '';
+  }
+
+  // the page's own check of the horizontal sum: what it read at a still moment, where the truth is zero
+  function residNote() {
+    var v = VEL.info;
+    return v && AN.mode !== 'bar' && v.resid != null && v.resid >= 0.5 ? 'Check of the horizontal sum: from one still moment to the next it came out ' + v.resid.toFixed(1) + ' m/s away from zero before the final correction, so expect errors of that order in the speeds in between.' : '';
+  }
+
+  // a summed speed no sprinter reaches says by itself that the velocity has drifted
+  function driftNote() {
+    var v = VEL.info;
+    return v && AN.mode === 'steps' && (v.still > 0 || v.rest) && v.peakH > 12.5 ? 'The peak horizontal speed here is higher than any sprinter reaches, so the summed velocity has drifted: do not use the speeds and distances of this window.' : '';
+  }
+
+  // steps without a contact time because no flight separates them from a neighbouring landing
+  function sharedNote(nos) {
+    return 'No contact time for step' + (nos.length === 1 ? '' : 's') + ' ' + nos.join(', ') + ': no flight was found between ' + (nos.length === 1 ? 'it and a' : 'them and the') + ' neighbouring landing, as in the first steps of a start or when one landing is counted twice, so the time on the ground cannot be given to one step. ' + (nos.length === 1 ? 'It is' : 'They are') + ' left out of the mean contact.';
+  }
+
   function analyse() {
     var s = accTotal(), t = DS.t, w = windowIdx(), res = { win: w, events: [], jumps: [] };
     if (!s) { AN.res = res; return res; }
@@ -85,11 +218,6 @@
       if (AN.place === 'thigh') { var tc = thighCycles(t, w[0], w[1]); res.events = tc.events; res.thigh = tc.cycles; res.thr = null; }
       else if (ankle) { var ak = ankleStrides(s, t, w[0], w[1], AN.thr); res.events = ak.events; res.ankle = ak.contacts; }
       else res.events = detectSteps(s, t, w[0], w[1], AN.thr);
-      var iv = [], pk = [];
-      for (var k = 1; k < res.events.length; k++) iv.push(t[res.events[k]] - t[res.events[k - 1]]);
-      res.events.forEach(function (i) { pk.push(s[i]); });
-      res.intervals = iv; res.iv = stats(iv); res.pk = stats(pk);
-      if (res.events.length > 1) res.rate = (res.events.length - 1) / (t[res.events[res.events.length - 1]] - t[res.events[0]]);
       res.jumps = flightsNow(s, t, w);
       res.rows = stepRows(res, t);
       if (res.ankle) {
@@ -98,10 +226,27 @@
           r.flight = r.contact != null && r.interval != null ? r.interval - r.contact : null;
         });
       }
-      res.ctS = stats(res.rows.filter(function (r) { return r.contact != null; }).map(function (r) { return r.contact; }));
-      res.flS = stats(res.rows.filter(function (r) { return r.flight != null; }).map(function (r) { return r.flight; }));
-      res.spS = stats(res.rows.filter(function (r) { return r.speed != null; }).map(function (r) { return r.speed; }));
-      res.fast = -1; res.rows.forEach(function (r, k) { if (r.speed != null && (res.fast < 0 || r.speed > res.rows[res.fast].speed)) res.fast = k; });
+      // with a trial length, every number of the set is taken over the steps of the trial only
+      res.trial = AN.place === 'thigh' ? null : trialCut(res, t);
+      var e0 = 0, e1 = res.events.length - 1;
+      if (res.trial && res.trial.ok) { e0 = res.trial.first; e1 = res.trial.last; }
+      res.rows.forEach(function (r, k) { r.out = k < e0 || k > e1; });
+      res.in = [e0, e1]; res.nIn = Math.max(0, e1 - e0 + 1);
+      var iv = [], pk = [], inRows = res.rows.slice(e0, e1 + 1), k;
+      for (k = e0 + 1; k <= e1; k++) iv.push(t[res.events[k]] - t[res.events[k - 1]]);
+      for (k = e0; k <= e1; k++) pk.push(s[res.events[k]]);
+      res.intervals = iv; res.iv = stats(iv); res.pk = stats(pk);
+      if (e1 > e0) res.rate = (e1 - e0) / (t[res.events[e1]] - t[res.events[e0]]);
+      // a step's flight and speed run on to the next landing, so the last step of the trial gives only its contact
+      var body = res.trial && res.trial.ok ? inRows.slice(0, -1) : inRows;
+      res.ctS = stats(inRows.filter(function (r) { return r.contact != null; }).map(function (r) { return r.contact; }));
+      // steps whose stretch between two flights holds another landing too: no contact time (stepRows)
+      res.shared = []; res.rows.forEach(function (r, q) { if (r.shared && !r.out) res.shared.push(q + 1); });
+      res.flS = stats(body.filter(function (r) { return r.flight != null; }).map(function (r) { return r.flight; }));
+      res.spS = stats(body.filter(function (r) { return r.speed != null; }).map(function (r) { return r.speed; }));
+      // mean step length: the distance covered over the counted steps, divided by their number
+      res.lnS = stats(body.filter(function (r) { return r.dist != null; }).map(function (r) { return r.dist; }));
+      res.fast = -1; res.rows.forEach(function (r, q) { if (q >= e0 && q < e0 + body.length && r.speed != null && (res.fast < 0 || r.speed > res.rows[res.fast].speed)) res.fast = q; });
     } else if (AN.mode === 'bar') {
       res.bar = barReps();
     } else {
@@ -121,12 +266,15 @@
     var res = analyse(), el = $('metrics'), html = '', w = res.win, t = DS.t;
     $('winLabel').textContent = w[2] ? 'A–B, ' + (t[w[1]] - t[w[0]]).toFixed(2) + ' s' : 'whole recording';
     $('placeSeg').style.display = AN.mode === 'steps' ? '' : 'none';
-    $('loadBox').style.display = AN.mode === 'bar' ? '' : 'none';
+    $('loadBox').style.display = AN.mode === 'bar' || (AN.mode === 'steps' && AN.place !== 'thigh') ? '' : 'none';
+    $('markBox').style.display = AN.mode === 'steps' && AN.place === 'trunk' ? '' : 'none';
+    $('stopBox').style.display = AN.mode === 'steps' && AN.place === 'trunk' ? '' : 'none';
+    $('trialBox').style.display = AN.mode === 'steps' && AN.place !== 'thigh' ? '' : 'none';
     $('methodSeg').style.display = AN.mode === 'steps' && AN.place === 'trunk' ? '' : 'none';
     $('lvlBox').style.display = AN.mode === 'steps' && AN.place === 'trunk' && AN.method !== 'benson' ? '' : 'none';
     lvlShow();
     var sq = AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump');
-    $('loadLabel').textContent = AN.lift === 'lpss' ? 'Moving mass' : 'Load';
+    $('loadLabel').textContent = AN.mode === 'steps' ? 'Sled load' : AN.lift === 'lpss' ? 'Moving mass' : 'Load';
     $('liftSeg').style.display = AN.mode === 'bar' ? '' : 'none';
     $('thrBox').style.display = sq || (AN.mode === 'steps' && AN.place !== 'thigh') ? '' : 'none';
     if (sq) $('thrVal').textContent = res.bar && res.bar.depthThr != null ? 'depth ≥ ' + Math.round(res.bar.depthThr * 100) + ' cm' : '';
@@ -136,15 +284,18 @@
     if (AN.mode === 'steps' && AN.place === 'thigh') {
       html += thighHtml(res);
     } else if (AN.mode === 'steps') {
-      var n = res.events.length, leg = AN.place === 'leg', one = leg ? 'stride' : 'step', many = leg ? 'strides' : 'steps';
-      if (n < 2) {
-        html += '<p class="empty">' + (n ? 'One peak' : 'No peaks') + ' above ' + res.thr.toFixed(2) + ' g in this window. Lower the threshold, or place A and B around the part you want to analyse.</p>';
+      var n = res.nIn, leg = AN.place === 'leg', one = leg ? 'stride' : 'step', many = leg ? 'strides' : 'steps', TR = res.trial, cutOn = !!(TR && TR.ok);
+      if (res.events.length < 2) {
+        html += '<p class="empty">' + (res.events.length ? 'One peak' : 'No peaks') + ' above ' + res.thr.toFixed(2) + ' g in this window. Lower the threshold, or place A and B around the part you want to analyse.</p>';
+      } else if (n < 2) {
+        html += '<p class="empty">Fewer than two ' + many + ' land within the trial length of ' + TR.len + ' m, so there is nothing to average. Check the length, or clear it to count every ' + one + '.</p>';
       } else {
         html += '<div class="stats">';
-        html += stat(n, '', many + ' detected');
+        html += stat(n, '', cutOn ? many + ' in the ' + (Math.round(TR.len * 10) / 10) + ' m trial' : many + ' detected');
+        if (cutOn) html += stat(TR.time.toFixed(2), 's', 'time, rough');
         html += stat(res.rate.toFixed(2), '/s', 'mean ' + one + ' rate');
         var fastI = 0; res.intervals.forEach(function (x, q) { if (x < res.intervals[fastI]) fastI = q; });
-        html += stat((1 / res.iv.min).toFixed(2), '/s', 'max ' + one + ' rate, no. ' + (fastI + 1));
+        html += stat((1 / res.iv.min).toFixed(2), '/s', 'max ' + one + ' rate, no. ' + (res.in[0] + fastI + 1));
         if (leg) html += stat((2 * res.rate).toFixed(2), '/s', 'steps per second, both legs');
         html += stat(ms(res.iv.mean), 'ms', 'mean ' + one);
         html += stat(ms(res.iv.min) + '–' + ms(res.iv.max), 'ms', 'shortest to longest');
@@ -154,26 +305,29 @@
         if (res.flS) html += stat(ms(res.flS.mean), 'ms', leg ? 'mean swing' : 'mean flight');
         if (res.spS) {
           html += stat(res.spS.mean.toFixed(2), 'm/s', 'mean speed');
-          html += stat(res.rows[res.fast].speed.toFixed(2), 'm/s', 'fastest ' + one + ', no. ' + (res.fast + 1));
+          html += stat(res.rows[res.fast].speed.toFixed(2), 'm/s', 'top speed, ' + one + ' no. ' + (res.fast + 1));
+          if (res.lnS && res.lnS.n) html += stat(res.lnS.mean.toFixed(2), 'm', 'mean ' + one + ' length');
         }
         html += '</div>';
         var sp = !!res.spS, cap = one.charAt(0).toUpperCase() + one.slice(1);
         html += '<table class="tbl"><thead><tr><th>' + cap + '</th><th>Interval</th><th>Contact</th><th>' + (leg ? 'Swing' : 'Flight') + '</th>' + (sp ? '<th>Speed</th><th>Length</th>' : '') + '</tr></thead><tbody>';
         res.rows.forEach(function (r, k) {
-          html += '<tr><td>' + (k + 1) + '</td><td>' + (r.interval != null ? ms(r.interval) + ' ms' : '–') + '</td><td>' + (r.contact != null ? ms(r.contact) + ' ms' : '–') + '</td><td>' + (r.flight != null ? ms(r.flight) + ' ms' : '–') + '</td>' +
+          html += '<tr' + (r.out ? ' class="out"' : '') + '><td>' + (k + 1) + '</td><td>' + (r.interval != null ? ms(r.interval) + ' ms' : '–') + '</td><td>' + (r.contact != null ? ms(r.contact) + ' ms' : '–') + '</td><td>' + (r.flight != null ? ms(r.flight) + ' ms' : '–') + '</td>' +
             (sp ? '<td>' + (r.speed != null ? r.speed.toFixed(2) + ' m/s' : '–') + '</td><td>' + (r.length != null ? r.length.toFixed(2) + ' m' : '–') + '</td>' : '') + '</tr>';
         });
         html += '</tbody></table>';
         var notes = [];
+        if (TR) notes.push(trialNote(TR, many));
         if (leg) notes.push('Ankle strides are found from the “Sagittal” rotation trace: each long positive hump is a forward swing. Touchdown is the sudden jump in acceleration that follows it. Toe-off is where the rotation, after a small upward bump at push-off, dives as the heel comes up. The bars under the acceleration and rotation traces mark each contact; swing is the rest of the stride. Against published photocell data for running at 15 to 25 km/h, this rule’s contact times were within 20 ms in 85% of steps (median error −4 ms).');
         if (!sp) notes.push('Speed per ' + one + ' needs a still moment in the window, such as a standing start or stop, to anchor the horizontal velocity.');
-        else notes.push('Speed and length come from the integrated horizontal velocity, so treat them as rough.');
+        else notes.push('Speed and length come from the integrated horizontal velocity, so treat them as rough. Speed is the mean over the ' + one + ', and the top speed is the fastest ' + one + ': within one ' + one + ' the sensor itself swings about 1 m/s faster and slower than the body, so the instantaneous peak in the velocity table below reads higher and is not a running speed.' + (leg ? '' : ' Length is half the distance covered over the step and the one before it: the moment of a single step cannot be told well enough from this sensor to split a stride between the two legs, and doing so made the lengths alternate long and short.'));
         if (!leg) {
           if (VEL.method === 'benson') notes.unshift('Contact follows Benson et al. (2019): touchdown at the braking peak of the fore-aft acceleration, toe-off from the fore-aft signal before the next touchdown. The fore-aft axis was found from the data.');
           else if (AN.method === 'benson') notes.unshift('Benson’s rule needs at least three running steps in the window, so the free-fall rule was used here.');
           else if (VEL.method === 'cal') notes.unshift('Contact follows the linear formula: −15 ms + 0.367 × the original free-fall contact + 0.203 × the stride time (here ' + ms(calibrated.stride) + ' ms). Against published photocell data at 15 to 25 km/h, on runners left out of the fit, 76% of steps were within 20 ms (median error −1 ms), against 46% for the free-fall rule alone. It shrinks differences between runners to about 0.4 of their raw size, because about half of those raw differences come from the mounting, not the running. To follow one athlete over time with the same mounting, “Original” keeps changes at full size. Outside 15 to 25 km/h, as in sprinting, the correction is less certain.');
           else if (AN.method === 'cal') notes.unshift('The linear formula needs at least three steps in the window, so the original rule was used here.');
           else notes.unshift('Contact follows the original free-fall rule: on the ground while vertical acceleration is above the flight floor.');
+          if (res.shared.length) notes.splice(1, 0, sharedNote(res.shared));
         }
         html += '<p class="empty">' + notes.join(' ') + '</p>';
       }
@@ -224,13 +378,25 @@
         L.push('Per cycle (ms, range °, up °/s, down °/s): ' + TC.map(function (c) { return ms(c.time) + ' ' + c.rom.toFixed(0) + ' ' + Math.round(c.flex) + ' ' + Math.round(c.ext); }).join('; '));
       }
     }
-    if (AN.mode === 'steps' && AN.place !== 'thigh' && res.events.length > 1) {
-      var leg = AN.place === 'leg', one = leg ? 'stride' : 'step';
-      L.push(res.events.length + ' ' + one + 's, ' + res.rate.toFixed(2) + '/s' + (leg ? ' (about ' + (2 * res.rate).toFixed(2) + ' steps/s)' : '') + ', mean ' + ms(res.iv.mean) + ' ms, ' + ms(res.iv.min) + '–' + ms(res.iv.max) + ' ms, max rate ' + (1 / res.iv.min).toFixed(2) + '/s, variation ' + (100 * res.iv.sd / res.iv.mean).toFixed(1) + '%, peak ' + res.pk.max.toFixed(1) + ' g');
+    if (AN.mode === 'steps' && AN.place !== 'thigh' && res.nIn > 1) {
+      var leg = AN.place === 'leg', one = leg ? 'stride' : 'step', TR = res.trial;
+      var SI = VEL.info && VEL.info.stop;
+      if (SI) {
+        var gv = [];
+        if (SI.given) gv.push('distance to the stop ' + SI.given + ' m' + (SI.sum != null ? ' (the sensor alone summed ' + SI.sum.toFixed(1) + ' m)' : ''));
+        if (SI.mark) gv.push(SI.mark.d + ' m in ' + SI.mark.t.toFixed(2) + ' s' + (SI.markSum != null ? ' (the sensor alone was at ' + SI.markSum.toFixed(1) + ' m by then)' : ''));
+        L.push('Measured: ' + gv.join('; ') + '. ' + (SI.used ? 'To agree, the speeds were multiplied by ' + SI.scale.toFixed(2) + (Math.abs(SI.add) >= 0.05 ? ', then ' + (SI.add < 0 ? 'lowered early and raised late' : 'raised early and lowered late') + ' in the run by up to ' + Math.abs(SI.add).toFixed(1) + ' m/s' : '') + '.'
+          : 'Not used: ' + (SI.why === 'open' ? 'the run does not end in a still moment in this recording.' : SI.why === 'far' ? 'too far from what the sensor summed; check the numbers.' : SI.why === 'late' ? 'the run ends before that time.' : SI.why === 'close' ? 'the mark is too close to the start or the stop to be of use.' : 'no run found between still moments.')));
+      }
+      var sl = sledNow(); if (sl) L.push('Sled trial: ' + sl.load + ' kg on the sled over ' + sl.dist + ' m.');
+      if (TR && TR.ok) L.push('Trial: ' + (Math.round(TR.len * 10) / 10) + ' m from the last still moment before the run. Time: ' + TR.time.toFixed(2) + ' s from the first movement to that distance (distance summed from the acceleration, rough: a few tenths of a second' + (TR.closed ? '' : ', no still moment after the run') + '). The numbers below are for its ' + res.nIn + ' ' + one + 's; ' + TR.after + ' later ' + one + (TR.after === 1 ? '' : 's') + ' left out.' + (TR.landings != null && TR.landings > res.nIn ? ' The contact rule sees ' + TR.landings + ' landings in the trial: ' + (TR.landings - res.nIn) + (TR.landings - res.nIn === 1 ? ' softer one is' : ' softer ones are') + ' under the threshold of ' + res.thr.toFixed(2) + ' g.' : ''));
+      else if (TR) L.push(trialNote(TR, one + 's'));
+      L.push(res.nIn + ' ' + one + 's, ' + res.rate.toFixed(2) + '/s' + (leg ? ' (about ' + (2 * res.rate).toFixed(2) + ' steps/s)' : '') + ', mean ' + ms(res.iv.mean) + ' ms, ' + ms(res.iv.min) + '–' + ms(res.iv.max) + ' ms, max rate ' + (1 / res.iv.min).toFixed(2) + '/s, variation ' + (100 * res.iv.sd / res.iv.mean).toFixed(1) + '%, peak ' + res.pk.max.toFixed(1) + ' g');
       L.push('Intervals (ms): ' + res.intervals.map(ms).join(' '));
-      if (res.ctS && AN.place === 'leg') L.push('Contact, ankle: mean ' + ms(res.ctS.mean) + ' ms (' + ms(res.ctS.min) + '–' + ms(res.ctS.max) + '); swing: mean ' + ms(res.flS.mean) + ' ms');
-      if (res.ctS && AN.place !== 'leg') L.push('Contact (' + (VEL.method === 'benson' ? 'Benson 2019' : VEL.method === 'cal' ? 'linear formula' : 'original free-fall rule') + '): mean ' + ms(res.ctS.mean) + ' ms (' + ms(res.ctS.min) + '–' + ms(res.ctS.max) + '); flight: mean ' + ms(res.flS.mean) + ' ms (' + ms(res.flS.min) + '–' + ms(res.flS.max) + ')');
-      if (res.spS) L.push('Speed per ' + one + ' (rough): mean ' + res.spS.mean.toFixed(2) + ' m/s, fastest ' + res.rows[res.fast].speed.toFixed(2) + ' m/s at no. ' + (res.fast + 1) + '; m/s: ' + res.rows.filter(function (r) { return r.speed != null; }).map(function (r) { return r.speed.toFixed(2); }).join(' '));
+      if (res.ctS && AN.place === 'leg') L.push('Contact, ankle: mean ' + ms(res.ctS.mean) + ' ms (' + ms(res.ctS.min) + '–' + ms(res.ctS.max) + ')' + (res.flS ? '; swing: mean ' + ms(res.flS.mean) + ' ms' : ''));
+      if (res.ctS && AN.place !== 'leg') L.push('Contact (' + (VEL.method === 'benson' ? 'Benson 2019' : VEL.method === 'cal' ? 'linear formula' : 'original free-fall rule') + '): mean ' + ms(res.ctS.mean) + ' ms (' + ms(res.ctS.min) + '–' + ms(res.ctS.max) + ')' + (res.flS ? '; flight: mean ' + ms(res.flS.mean) + ' ms (' + ms(res.flS.min) + '–' + ms(res.flS.max) + ')' : ''));
+      if (AN.place !== 'leg' && res.shared && res.shared.length) L.push(sharedNote(res.shared));
+      if (res.spS) L.push('Speed per ' + one + ' (rough): mean ' + res.spS.mean.toFixed(2) + ' m/s, top speed ' + res.rows[res.fast].speed.toFixed(2) + ' m/s at no. ' + (res.fast + 1) + (res.lnS && res.lnS.n ? ', mean ' + one + ' length ' + res.lnS.mean.toFixed(2) + ' m' : '') + '; m/s: ' + res.rows.filter(function (r, q) { return !r.out && r.speed != null && !(TR && TR.ok && q === res.in[1]); }).map(function (r) { return r.speed.toFixed(2); }).join(' '));
     } else if (AN.mode === 'jumps' && res.jumps.length) {
       L.push(res.jumps.length + ' flight phases, mean flight ' + ms(res.fl.mean) + ' ms, mean height ' + (100 * res.ht.mean).toFixed(1) + ' cm, best ' + (100 * res.ht.max).toFixed(1) + ' cm' + (res.ct ? ', mean contact ' + ms(res.ct.mean) + ' ms, RSI ' + res.rsi.mean.toFixed(2) : ''));
       L.push('Jumps: ' + res.jumps.map(function (j, k) { return (k + 1) + ') ' + (j.contact != null ? ms(j.contact) + '/' : '') + ms(j.flight) + ' ms, ' + (100 * j.height).toFixed(1) + ' cm'; }).join('; '));
@@ -258,8 +424,13 @@
       var gy = res.gyro && res.gyro.rows.filter(function (q) { return q.label === r.label; })[0];
       L.push('Angle ' + r.label + ': ' + r.min.toFixed(1) + ' to ' + r.max.toFixed(1) + '°, range ' + r.range.toFixed(1) + '°' + (gy ? ', peak ' + Math.round(gy.peak) + ' °/s' : ''));
     });
-    if (VEL.info) L.push('Velocity (integrated' + (VEL.info.rest ? ', end at rest' : '') + '): peak up ' + VEL.info.peakUp.toFixed(2) + ' m/s, peak down ' + VEL.info.peakDown.toFixed(2) + ' m/s, peak horizontal ' + VEL.info.peakH.toFixed(2) + ' m/s');
-    if (VEL.info) L.push('Displacement: highest ' + VEL.info.dUp.toFixed(2) + ' m, lowest ' + VEL.info.dDown.toFixed(2) + ' m, horizontal at end ' + VEL.info.dEndH.toFixed(2) + ' m');
+    // horizontal figures are given only when something anchors them, and with what is known about the anchoring
+    var hOk = VEL.info && (VEL.info.still > 0 || VEL.info.rest), an = anchorNote();
+    if (VEL.info) L.push('Velocity (integrated' + (VEL.info.rest ? ', end at rest' : '') + '): peak up ' + VEL.info.peakUp.toFixed(2) + ' m/s, peak down ' + VEL.info.peakDown.toFixed(2) + ' m/s' + (hOk ? ', peak horizontal ' + VEL.info.peakH.toFixed(2) + ' m/s' + (AN.mode === 'steps' && AN.place !== 'thigh' ? ' (instantaneous, at the sensor; the running speed is the speed per step)' : '') : ''));
+    if (VEL.info) L.push('Displacement: highest ' + VEL.info.dUp.toFixed(2) + ' m, lowest ' + VEL.info.dDown.toFixed(2) + ' m' + (hOk ? ', horizontal at end ' + VEL.info.dEndH.toFixed(2) + ' m' : ''));
+    if (an) L.push(an);
+    if (residNote()) L.push(residNote());
+    if (driftNote()) L.push(driftNote());
     return L.join('\n');
   }
 
@@ -277,6 +448,11 @@
       '<tr><td>Displacement, m</td><td>' + v.dUp.toFixed(2) + '</td><td>' + minus(v.dDown.toFixed(2)) + '</td><td>' + v.dH.toFixed(2) + '</td><td>' + minus(v.dEndUp.toFixed(2)) + '</td><td>' + v.dEndH.toFixed(2) + '</td></tr></tbody></table>';
     var warn = [];
     if (!v.still && !v.level) warn.push('Velocity starts from zero at the beginning of the window, and the sensor is never still in it. Include a still moment, or place marker A at one.');
+    else { var an = anchorNote(); if (an) warn.push(an); }
+    if (residNote()) warn.push(residNote());
+    if (driftNote()) warn.push(driftNote());
+    if (v.closure && v.closure.spans > 0 && v.closure.tilt >= 2) warn.push('Between still moments “up” had tipped by up to ' + v.closure.tilt.toFixed(0) + '°; that tilt is spread back over the motion before summing, which brings the speed at the closing still moment near zero but leaves the middle of the run rough.');
+    if (AN.mode === 'steps' && AN.place !== 'thigh' && AN.res && AN.res.spS && AN.res.spS.n) warn.push('“Peak horiz.” is the highest instantaneous speed of the sensor. On a runner’s back it swings about 1 m/s above and below the body’s speed within every step, so the running speed is the speed per step in the table above (top speed ' + AN.res.rows[AN.res.fast].speed.toFixed(2) + ' m/s).');
     if (v.clipped) warn.push('The accelerometer reached its ±16 g limit in this window, so velocity after that point is unreliable.');
     if (v.level) warn.push('Vertical values are pinned at ' + v.flights + ' flight' + (v.flights === 1 ? '' : 's') + ', so they hold across them. Horizontal speed is only pinned where the sensor stands still, and stays rough in between.');
     else if (v.dur > 2 && !v.rest) warn.push('Integrated velocity drifts, and displacement drifts faster still. Keep the window to a second or two, or switch on “End at rest” if the sensor is still at the end.');

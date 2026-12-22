@@ -94,9 +94,21 @@ def contacts(tr, fixed=None):
             a = max(1, k - 10)
             for q in range(a, p + 1):
                 if av[q] >= 2:
+                    q0 = q
                     while q - 1 >= a and av[q - 1] < av[q] and av[q - 1] >= T:
                         q -= 1
-                    td = cross(av, q) if (av[q - 1] < T and av[q] > av[q - 1]) else t(q)
+                    if av[q - 1] < T and av[q] > av[q - 1]:
+                        td = cross(av, q)
+                    else:   # the rise starts above T: its mean slope up to the 2 g sample is extended down to T
+                        c = q
+                        while c - 1 >= a and av[c - 1] >= T:
+                            c -= 1
+                        tc = cross(av, c) if (av[c - 1] < T and av[c] > av[c - 1]) else t(c)
+                        hi = q0 if q0 > q else min(p, q + 1)
+                        while hi < p and av[hi + 1] > av[hi] and hi - q < 2:
+                            hi += 1
+                        sl = (av[hi] - av[q]) / max(1, hi - q)
+                        td = max(tc, t(q) - (av[q] - T) / sl / fs) if sl > 0 else t(q)
                     break
         if out and to is not None and out[-1][1] == to:
             continue

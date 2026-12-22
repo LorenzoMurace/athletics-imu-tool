@@ -1,6 +1,6 @@
   /* Step detection for running and drills: the lower-back free-fall rule (findContacts), its
    calibrated variant, the Benson 2019 port, the ankle rule on the sagittal angular velocity and
-   the thigh cycles of rapidity drills. */
+   the thigh cycles of rapidity drills. Last comes a port of Lee 2010, kept for validation only and not offered in the page. */
 
   function autoThr(s, i0, i1) {
     var mx = 0; for (var i = i0; i <= i1; i++) if (s[i] > mx) mx = s[i];
@@ -13,6 +13,59 @@
       if (s[i] < thr || s[i] < s[i - 1] || s[i] <= s[i + 1]) continue;
       if (last >= 0 && t[i] - t[last] < minSep) { if (s[i] > s[last]) { ev[ev.length - 1] = i; last = i; } continue; }
       ev.push(i); last = i;
+    }
+    /* A soft landing between two counted ones. The threshold is set by the hardest landings, and
+       the first steps of a start, or one step in the slowdown, can land at half of that: the gap
+       then reads as one step of twice the time and twice the length (2026-12-17, set 5: 470 ms
+       and 2.9 m in a run of 230 ms steps). Where a gap is over 1.6 times the median of the two
+       intervals before and the two after it, the highest peak in its middle (30 to 70% of the
+       gap) is counted as a step if it reaches half the threshold and 2 g. */
+    function fill(limit, kMax, ratio) {
+     for (var pass = 0; pass < 2 && ev.length >= 4; pass++) {
+      var out = [ev[0]], add = 0;
+      for (var k = 1; k < ev.length; k++) {
+        if (kMax != null && k > kMax + add) { out.push(ev[k]); continue; }
+        var gap = t[ev[k]] - t[ev[k - 1]], nb = [], q;
+        for (q = k - 2; q <= k + 2; q++) if (q !== k && q >= 1 && q < ev.length) nb.push(t[ev[q]] - t[ev[q - 1]]);
+        nb.sort(function (a, b) { return a - b; });
+        var med = nb.length ? (nb.length % 2 ? nb[nb.length >> 1] : (nb[nb.length / 2 - 1] + nb[nb.length / 2]) / 2) : gap;
+        if (nb.length >= 2 && gap > ratio * med) {
+          var lo = t[ev[k - 1]] + 0.3 * gap, hi = t[ev[k - 1]] + 0.7 * gap, best = -1;
+          for (q = ev[k - 1] + 1; q < ev[k]; q++) if (t[q] >= lo && t[q] <= hi && s[q] >= s[q - 1] && s[q] > s[q + 1] && (best < 0 || s[q] > s[best])) best = q;
+          if (best >= 0 && s[best] >= limit && t[best] - t[ev[k - 1]] >= 0.6 * med && t[ev[k]] - t[best] >= 0.6 * med) { out.push(best); add++; }
+        }
+        out.push(ev[k]);
+      }
+      ev = out; if (!add) break; if (kMax != null) kMax += add;
+     }
+    }
+    fill(Math.max(2, 0.5 * thr), null, 1.6);
+    /* The soft first steps of a run. A progressive start, or the first steps out of a crouch,
+       land well under the threshold set by the hardest landings (2026-12-17, set 5: the first
+       counted step came about 10 m into the run, and a 45 m trial showed 16 steps). From the
+       first counted step backwards, the highest peak 0.15 to 0.6 s earlier is counted as a step
+       if it reaches a third of the threshold and 2 g; this stops at the first half second
+       without such a peak, which is where the run began. */
+    if (ev.length >= 4) {
+      var lim = Math.max(2, thr / 3), guard = 0, n0 = ev.length;
+      while (guard++ < 40) {
+        var f0 = ev[0], bestL = -1;
+        for (var b = f0 - 1; b > Math.max(1, i0) && t[f0] - t[b] <= 0.6; b--) {
+          if (t[f0] - t[b] < 0.15) continue;
+          if (s[b] >= lim && s[b] >= s[b - 1] && s[b] > s[b + 1] && (bestL < 0 || s[b] > s[bestL])) bestL = b;
+        }
+        if (bestL < 0) break;
+        ev.unshift(bestL);
+      }
+      /* The search above takes the highest peak up to 0.6 s back, so it can jump over a step
+         (set 5: 5.21 s and 5.70 s counted, the landing of 5.2 g at 5.47 s between them not;
+         that gap of 485 ms read as steps of 2.3 to 2.6 m). The gaps among the steps just added,
+         and the one to the first step over the threshold, are therefore checked once more with
+         the same rule as above and the lower limit of the first steps, but only where the gap
+         is over 1.8 times the median: at 1.6 a slow step of 390 ms among steps of 240 ms was
+         split into 260 + 130 ms. In both uses the new step must leave at least 0.6 of the
+         median interval on either side. */
+      if (ev.length > n0) fill(lim, ev.length - n0, 1.8);
     }
     return ev;
   }
@@ -56,8 +109,10 @@
     var S = VEL.sag, out = { events: [], contacts: [] };
     if (!S || S.i0 !== i0 || S.i1 !== i1) return out;
     var n = i1 - i0 + 1, fs = DS.fs, s = S.s, s5 = S.s5, A = grp('Acceleration').series, ax = A[0].data, ay = A[1].data, az = A[2].data, k, q;
-    var j = new Float64Array(n);
-    for (k = 1; k < n; k++) { var dx = ax[i0 + k] - ax[i0 + k - 1], dy = ay[i0 + k] - ay[i0 + k - 1], dz = az[i0 + k] - az[i0 + k - 1], d = Math.sqrt(dx * dx + dy * dy + dz * dz) * fs / 200; j[k] = d === d ? d : 0; }
+    /* The rule is defined in time, on changes over 5 ms: m samples span 5 ms (m = 1 at the sensor's 200 Hz),
+       and the windows below are 40 ms and 20 ms whatever the rate. */
+    var j = new Float64Array(n), m = Math.max(1, Math.round(fs / 200)), w8 = Math.max(1, Math.round(0.04 * fs)), w4 = Math.max(1, Math.round(0.02 * fs));
+    for (k = m; k < n; k++) { var dx = ax[i0 + k] - ax[i0 + k - m], dy = ay[i0 + k] - ay[i0 + k - m], dz = az[i0 + k] - az[i0 + k - m], d = Math.sqrt(dx * dx + dy * dy + dz * dz) * fs / (200 * m); j[k] = d === d ? d : 0; }
     var sl = lowpass(s, 25, fs);
     var srt = Array.prototype.slice.call(s5).sort(function (a, b) { return a - b; }), minH = Math.max(100, 0.5 * srt[Math.floor(srt.length * 0.99)]), gap = Math.round(0.3 * fs), pk = [];
     for (k = 1; k < n - 1; k++) {
@@ -71,11 +126,11 @@
       for (q = p; q <= end; q++) if (j[q] > jm) { jm = j[q]; ip = q; }
       if (jm < 0.5) return;
       var th = Math.max(0.3, 0.2 * jm), on = ip;
-      for (q = Math.max(p + 1, ip - 8); q <= ip; q++) if (j[q] > th) { on = q; break; }
-      var ipk = on, e2 = Math.min(n - 1, ip + 4);
+      for (q = Math.max(p + 1, ip - w8); q <= ip; q++) if (j[q] > th) { on = q; break; }
+      var ipk = on, e2 = Math.min(n - 1, ip + w4);
       for (q = on; q <= e2; q++) if (tot[i0 + q] > tot[i0 + ipk]) ipk = q;
       if (!(tot[i0 + ipk] >= thr)) return;
-      var c = { td: (t[i0 + on - 1] + t[i0 + on]) / 2, to: null, contact: null, swing: t[i0 + p] };
+      var c = { td: (t[i0 + Math.max(0, on - m)] + t[i0 + on]) / 2, to: null, contact: null, swing: t[i0 + p] };
       var next = Math.min(idx < pk.length - 1 ? pk[idx + 1] : n - 1, on + Math.round(0.9 * fs));
       // the early-swing trough: walking back from the next forward swing, the point where
       // the smoothed rotation stops falling. The push-off bump lies between touchdown and it.
@@ -156,11 +211,23 @@
       while (k > 0 && af[k] >= TH) k--;
       if (af[k] < TH && t[i0 + p] - t[i0 + k] < 1) {
         td = t[i0 + k];
-        var a = Math.max(1, k - 10);
+        var a = Math.max(1, k - Math.round(0.05 * DS.fs));   /* 50 ms */
         for (q = a; q <= p; q++) {
           if (av[q] >= 2) {
+            var q0 = q;
             while (q - 1 >= a && av[q - 1] < av[q] && av[q - 1] >= TH) q--;
-            td = av[q - 1] < TH && av[q] > av[q - 1] ? cross(av, q) : t[i0 + q];
+            if (av[q - 1] < TH && av[q] > av[q - 1]) td = cross(av, q);
+            else {
+              /* the rise starts above the level (a sample that fails to decrease stops the walk): extend
+                 its mean slope, from this sample to the 2 g sample, down to the level; never earlier than
+                 the last upward crossing of the level before it. Dataset check: docs/validation.md */
+              var c = q, hi = q0 > q ? q0 : Math.min(p, q + 1), tc, sl;
+              while (c - 1 >= a && av[c - 1] >= TH) c--;
+              tc = av[c - 1] < TH && av[c] > av[c - 1] ? cross(av, c) : t[i0 + c];
+              while (hi < p && av[hi + 1] > av[hi] && hi - q < 2) hi++;
+              sl = hi > q ? (av[hi] - av[q]) / (t[i0 + hi] - t[i0 + q]) : 0;
+              td = sl > 0 ? Math.max(tc, t[i0 + q] - (av[q] - TH) / sl) : t[i0 + q];
+            }
             break;
           }
         }
@@ -370,7 +437,96 @@
       out.push(c);
     });
     bensonContacts.info = { steps: P.length, axisScore: best.score, sign: how };
+    // the directions found, in the sensor's own axes, for the other rule that needs them (leeContacts)
+    bensonContacts.axis = { up: u, fwd: sgn < 0 ? [-db[0], -db[1], -db[2]] : db };
     // debug build only: keep what the probe needs to rerun with another axis
     if (bensonContacts.debug) bensonContacts.last = { args: [i0, n, ax, ay, az, ub, Q, vx, vy, anchored], th: best.th, deg: best.th * 180 / Math.PI, scores: scores, sgn: sgn, how: how, ap: ap, vt: vt, h1: h1, h2: h2, P: P, i0: i0, res: res };
+    return out;
+  }
+  /* Lee 2010: contact from the fore-aft acceleration of the lower back alone.
+     KEPT FOR VALIDATION ONLY. The rule was offered in the page as a third lower-back contact rule on
+     2026-12-21 and taken out of the interface the same day: on eight sprint and running recordings made
+     with this sensor it gave a contact time to 118 of 244 steps (Original 232, Benson 224), although on the
+     photocell dataset it paired 84% of the stances (docs/validation.md). No control selects it; it runs
+     only when a debug build sets the rule through its test hook (rule('lee')), which the tests and
+     validation/lee_port.py, lee_real.py and page_eval.py use so that the comparison stays reproducible.
+     Method of Lee, Mellifont and Burkett, J Sci Med Sport 13 (2010) 270-273, ported from the MATLAB
+     re-implementation Lee_2010.m by Myriam Lubrano published with Lubrano et al. 2026 (repository
+     Running_IMU, MIT licence, copyright (c) 2025 MyriamLubrano). The authors of either paper are
+     not responsible for this port.
+     x is the unfiltered fore-aft acceleration, backwards positive, so that braking reads positive.
+     - Touchdown: every local maximum of x above 15 m/s2 (the braking peak of a landing); of two such
+       peaks 0.1875 s apart or closer the higher is kept (150 samples at the 800 Hz the code was
+       written for, here turned into time).
+     - Toe-off: the highest local maximum of x from 0.08 s after the touchdown to 0.05 s before the
+       next touchdown (to the end of the window after the last one).
+     Nothing is tuned here: the constants are those of the published code, in seconds and m/s2. The
+     page works in g, so 15 m/s2 is 15 / 9.81 g. Local maxima are taken as MATLAB's findpeaks takes
+     them (higher than the sample before, a flat top counts once at its first sample, the first and
+     last samples of a stretch never count), so that the port can be checked event by event. */
+
+  function localMaxima(x, a, b) {
+    var out = [], i = a + 1, j;
+    while (i < b) {
+      if (x[i] > x[i - 1]) {
+        j = i; while (j < b && x[j + 1] === x[i]) j++;
+        if (j < b && x[j + 1] < x[i]) out.push(i);
+        i = j + 1;
+      } else i++;
+    }
+    return out;
+  }
+
+  function leeCore(x, fs) {
+    var n = x.length, H = 15 / 9.81, D = Math.round(0.1875 * fs), d1 = Math.round(0.08 * fs), d2 = Math.round(0.05 * fs), k, q;
+    var c = localMaxima(x, 0, n - 1).filter(function (i) { return x[i] > H; }), gone = [], ic = [], out = [];
+    var order = c.map(function (i, r) { return r; }).sort(function (a, b) { return x[c[b]] - x[c[a]] || a - b; });
+    order.forEach(function (r) {
+      if (gone[r]) return;
+      for (q = 0; q < c.length; q++) if (q !== r && Math.abs(c[q] - c[r]) <= D) gone[q] = true;
+    });
+    for (k = 0; k < c.length; k++) if (!gone[k]) ic.push(c[k]);
+    for (k = 0; k < ic.length; k++) {
+      var a = ic[k] + d1, b = k < ic.length - 1 ? ic[k + 1] - d2 : n - 1, to = null;
+      if (a < b) localMaxima(x, a, b).forEach(function (i) { if (to == null || x[i] > x[to]) to = i; });
+      out.push({ ic: ic[k], to: to });
+    }
+    return out;
+  }
+  /* The published code reads the fore-aft axis of a sensor mounted in a known way: the axis that
+     points out of the runner's back, which leans with the pelvis (on the dataset 6 to 31 degrees
+     from the horizontal, median 20) and so carries part of the vertical impact. The rule was
+     validated on that signal, and it does not give the same contacts on a truly horizontal one.
+     Here the fore-aft direction and which way is forwards come from the Benson port (the horizontal
+     direction whose pattern repeats on every step; forwards from the direction of travel or of the
+     push), and the sensor axis closest to that direction is read, unfiltered: for a sensor worn
+     flat against the lower back that is the axis out of its face, however it is turned. Read
+     along the horizontal direction itself, the rule paired 68% of the dataset's stances instead of
+     84% and its spread was 36 ms instead of 24 ms (docs/validation.md, 2026-12-21); the choice
+     between the two readings was made on that comparison. Where the directions cannot be found
+     (fewer than three running steps) the rule does not run. Two additions: a toe-off that would
+     make the contact shorter than 0.05 s or longer than 0.6 s is dropped, as in the Benson port,
+     which matters after the last landing, where the published search runs to the end of the
+     recording; and a last landing less than 0.08 s and three samples before the end, where the
+     published function stops with an error, simply has no toe-off. */
+
+  function leeContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored) {
+    var fs = DS.fs, t = DS.t, k, i, F = leeContacts.fwd;
+    if (!F) {
+      if (!bensonContacts(i0, n, ax, ay, az, ub, Q, vx, vy, anchored)) return null;
+      F = bensonContacts.axis.fwd;
+      // leeContacts.level (debug build, validation only) reads the horizontal direction itself
+      if (!leeContacts.level) { var m = Math.abs(F[0]) >= Math.abs(F[1]) && Math.abs(F[0]) >= Math.abs(F[2]) ? 0 : Math.abs(F[1]) >= Math.abs(F[2]) ? 1 : 2, s = F[m] < 0 ? -1 : 1; F = [0, 0, 0]; F[m] = s; }
+    }
+    var x = new Float64Array(n);
+    for (k = 0; k < n; k++) { i = i0 + k; var v = -(ax[i] * F[0] + ay[i] * F[1] + az[i] * F[2]); x[k] = v === v ? v : 0; }
+    var res = leeCore(x, fs), out = [];
+    res.forEach(function (r) {
+      var c = { p: i0 + r.ic, td: t[i0 + r.ic], to: r.to != null ? t[i0 + r.to] : null };
+      if (c.to != null && !(c.to - c.td >= 0.05 && c.to - c.td <= 0.6)) c.to = null;
+      out.push(c);
+    });
+    // debug build only: the fore-aft direction used, and (leeContacts.fwd, set by a test) a known one in its place
+    if (leeContacts.debug) leeContacts.last = { fwd: F, found: leeContacts.fwd ? null : bensonContacts.axis.fwd, up: leeContacts.fwd ? null : bensonContacts.axis.up, sign: leeContacts.fwd ? 'given' : bensonContacts.info.sign, x: x };
     return out;
   }

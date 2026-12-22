@@ -220,6 +220,7 @@ if __name__ == '__main__':
         out['lb_benson_pairing'] = dict(paired=infoB['aligned'], trials=infoB['trials'], broken=len(infoB['broken']))
         add('lb_benson_R', RB, 'lb', 'R', denom=covB['R'][1])
         add('lb_benson_L', RBL, 'lb', 'L', denom=covB['L'][1])
+        add('lb_benson_both', RB + RBL, 'lb', 'R', denom=covB['R'][1] + covB['L'][1])
 
     # split-half repeatability of the free-fall error within a trial (first vs second half of its steps)
     by = collections.defaultdict(list)

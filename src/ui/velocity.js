@@ -30,6 +30,38 @@
       arr[k] -= e;
     }
   }
+  /* The same for horizontal velocity in running and jumps, with the error spread the way it builds up.
+     The error left at a still moment comes from "up" having tipped on the way there, and "up"
+     tips while the sensor is shaken hardest, not evenly in time: on the sprints of 2026-12-17 the
+     sideways speed (true value about zero on a straight run) showed "up" going over by 10 to 25
+     degrees within the one or two hardest seconds and staying there. So between two anchors the
+     tilt is taken to grow with the rotation energy passed, s = sum of |w|^2 so far over the sum
+     for the span, and the speed error with the running sum of s. A straight line in time, as
+     pinned() draws it, takes too much off the first half of a run and too little off the second
+     (set 5: top speed read at 13 m instead of near 48 m, sideways speed up to 12.7 m/s; with this
+     shape 2.8 m/s). E is the cumulative rotation energy per sample. */
+  // measured distance from the start to where the runner stands still again (Steps, lower back)
+  function stopNow() { var el = $('stopLen'), v = el ? parseFloat(el.value) : NaN; return v > 0 && AN.mode === 'steps' && AN.place === 'trunk' ? v : null; }
+
+  // a time measured at a marked distance: metres from the start and seconds from the first movement
+  function markNow() {
+    var a = $('markLen'), b = $('markTime'), d = a ? parseFloat(a.value) : NaN, tm = b ? parseFloat(b.value) : NaN;
+    return d > 0 && tm > 0 && AN.mode === 'steps' && AN.place === 'trunk' ? { d: d, t: tm } : null;
+  }
+
+  function pinnedShaped(arr, anchors, E) {
+    if (!anchors.length) return;
+    anchors.sort(function (a, b) { return a - b; });
+    var err = anchors.map(function (k) { return arr[k]; }), n = arr.length, L = anchors.length - 1, k, q;
+    for (k = 0; k <= anchors[0]; k++) arr[k] -= err[0];
+    for (k = anchors[L] + (L > 0 ? 1 : 0); k < n; k++) if (k > anchors[0]) arr[k] -= err[L];
+    for (q = 0; q < L; q++) {
+      var a = anchors[q], b = anchors[q + 1], den = E[b] - E[a], I = new Float64Array(b - a + 1), tot = 0;
+      if (b <= a) continue;
+      for (k = a + 1; k <= b; k++) { tot += den > 0 ? (E[k] - E[a]) / den : (k - a) / (b - a); I[k - a] = tot; }
+      for (k = a + 1; k <= b; k++) arr[k] -= err[q] + (err[q + 1] - err[q]) * (tot > 0 ? I[k - a] / tot : (k - a) / (b - a));
+    }
+  }
   /* Which way is "up", worked out once per recording.
      1. Find every still stretch in the whole recording (total acceleration steady at 1 g).
         Where the gyroscope is quiet too, its reading there is its own offset.
@@ -87,6 +119,22 @@
       }
     }
     if (gbn) { gbx /= gbn; gby /= gbn; gbz /= gbn; }
+    // Sprints end at rest unless the switch has been touched: a run recorded from a still start is
+    // taken to end at rest (maintainer, 2026-12-18). Without a still moment in the window there is
+    // nothing to start from, and the switch stays off. It also stays off when the window plainly ends
+    // in the middle of the run (last quarter second: total acceleration more than 0.15 g away from
+    // 1 g on average, or turning faster than 120 deg/s): there "at rest" would be false, and the page
+    // says that the end is not anchored instead.
+    if (!VEL.restSet) {
+      var eq = false;
+      if (!barMode && AN.mode === 'steps' && AN.place !== 'thigh' && stillK.length > 0 && n > 2 * m) {
+        var ea = 0, eg = 0;
+        for (q = n - m; q < n; q++) { i = i0 + q; ea += mgs[q]; eg += gxs[i] * gxs[i] + gys[i] * gys[i] + gzs[i] * gzs[i]; }
+        eq = Math.abs(ea / m - 1) < 0.15 && Math.sqrt(eg / m) < 120;
+      }
+      VEL.rest = eq;
+    }
+    var rc = document.querySelector('[data-vel="rest"]'); if (rc) rc.setAttribute('aria-pressed', VEL.rest ? 'true' : 'false');
     var atRest = stillK.length > 0 && stillK[0] === 0;
     // 2. "up" comes from the whole recording, not from this window: recOrient() finds it from every
     //    still stretch in the recording and tracks how the sensor has turned since the first sample.
@@ -102,6 +150,17 @@
 
     var wx = new Float64Array(n), wy = new Float64Array(n), wz = new Float64Array(n), tilt = new Float64Array(n);
     var QW = new Float64Array(n), QX = new Float64Array(n), QY = new Float64Array(n), QZ = new Float64Array(n), ub = [0, 0, 0];
+    /* A second orientation for the velocity sum of running and jumps. The first one leans "up"
+       gently towards the measured acceleration all the time (KP), which is right for the
+       Vertical trace and the contacts read on it, but while a runner speeds up the acceleration
+       itself leans forward, and "up" follows it: part of the push is then taken for tilt and the
+       speed reads low (set 5: 8.4 instead of 9.5 m/s five seconds into the run). In the second
+       one the acceleration is only listened to inside still blocks. Needs a still block; without
+       one the first orientation is the only reference there is. */
+    var dual = !barMode && stillK.length > 0, sw = qw, sx = qx, sy = qy, sz = qz;
+    var gwx = dual ? new Float64Array(n) : wx, gwy = dual ? new Float64Array(n) : wy, gwz = dual ? new Float64Array(n) : wz;
+    var EN = new Float64Array(n);
+    var SQW = dual ? new Float64Array(n) : null, SQX = dual ? new Float64Array(n) : null, SQY = dual ? new Float64Array(n) : null, SQZ = dual ? new Float64Array(n) : null;
     for (k = 0; k < n; k++) {
       i = i0 + k;
       var a1 = ax[i], a2 = ay[i], a3 = az[i];
@@ -118,6 +177,24 @@
           var nw = qw * dw - qx * dx - qy * dy - qz * dz, nx = qw * dx + qx * dw + qy * dz - qz * dy, ny = qw * dy - qx * dz + qy * dw + qz * dx, nz = qw * dz + qx * dy - qy * dx + qz * dw;
           var nn = Math.sqrt(nw * nw + nx * nx + ny * ny + nz * nz); qw = nw / nn; qx = nx / nn; qy = ny / nn; qz = nz / nn;
         }
+      }
+      if (k > 0) { var w2e = gxs[i] * gxs[i] + gys[i] * gys[i] + gzs[i] * gzs[i]; EN[k] = EN[k - 1] + (w2e === w2e ? w2e : 0); }
+      if (dual) {
+        if (k > 0) {
+          var dt2 = t[i] - t[i - 1]; if (dt2 > brk) dt2 = 0;
+          var kp = stillMask[k] ? KP : 0, ux0 = 2 * (sx * sz - sw * sy), uy0 = 2 * (sy * sz + sw * sx), uz0 = 1 - 2 * (sx * sx + sy * sy);
+          var s1r = ((gxs[i] + gxs[i - 1]) / 2 - gbx) * D + kp * (a2 * uz0 - a3 * uy0), s2r = ((gys[i] + gys[i - 1]) / 2 - gby) * D + kp * (a3 * ux0 - a1 * uz0), s3r = ((gzs[i] + gzs[i - 1]) / 2 - gbz) * D + kp * (a1 * uy0 - a2 * ux0);
+          var sn2 = Math.sqrt(s1r * s1r + s2r * s2r + s3r * s3r), th2 = sn2 * dt2;
+          if (th2 > 1e-12 && th2 === th2) {
+            var sh2 = Math.sin(th2 / 2) / sn2, ew = Math.cos(th2 / 2), e1 = s1r * sh2, e2 = s2r * sh2, e3 = s3r * sh2;
+            var mw = sw * ew - sx * e1 - sy * e2 - sz * e3, mx = sw * e1 + sx * ew + sy * e3 - sz * e2, my = sw * e2 - sx * e3 + sy * ew + sz * e1, mz = sw * e3 + sx * e2 - sy * e1 + sz * ew;
+            var mn = Math.sqrt(mw * mw + mx * mx + my * my + mz * mz); sw = mw / mn; sx = mx / mn; sy = my / mn; sz = mz / mn;
+          }
+        }
+        SQW[k] = sw; SQX[k] = sx; SQY[k] = sy; SQZ[k] = sz;
+        gwx[k] = (1 - 2 * (sy * sy + sz * sz)) * a1 + 2 * (sx * sy - sw * sz) * a2 + 2 * (sx * sz + sw * sy) * a3;
+        gwy[k] = 2 * (sx * sy + sw * sz) * a1 + (1 - 2 * (sx * sx + sz * sz)) * a2 + 2 * (sy * sz - sw * sx) * a3;
+        gwz[k] = 2 * (sx * sz - sw * sy) * a1 + 2 * (sy * sz + sw * sx) * a2 + (1 - 2 * (sx * sx + sy * sy)) * a3;
       }
       wx[k] = (1 - 2 * (qy * qy + qz * qz)) * a1 + 2 * (qx * qy - qw * qz) * a2 + 2 * (qx * qz + qw * qy) * a3;
       wy[k] = 2 * (qx * qy + qw * qz) * a1 + (1 - 2 * (qx * qx + qz * qz)) * a2 + 2 * (qy * qz - qw * qx) * a3;
@@ -146,11 +223,17 @@
       var agG = grp('Angle'), sa = agG && agG.series.filter(function (q) { return q.label === 'Sagittal'; })[0];
       if (sa) { sa.data.fill(NaN); for (k = 0; k < n; k++) sa.data[i0 + k] = th[k]; }
     }
+    // Running and jumps: the tilt that "up" has picked up between still moments is taken out of the
+    // acceleration that is summed (tiltClosure). The Vertical trace and the contacts read on it are
+    // left as they were.
+    if (window.__oldSum) { gwx = wx; gwy = wy; gwz = wz; }
+    var TC = barMode || window.__noClosure ? null : tiltClosure(gwx, gwy, gwz, n, i0, stillK, m, mgs, gxs, gys, gzs);
+    var cwx = TC ? TC.x : gwx, cwy = TC ? TC.y : gwy, cwz = TC ? TC.z : gwz;
     // gravity as actually measured: the mean ground-frame acceleration over the still stretches
     var still = [], bx = 0, by = 0, bz = 0, bn = 0;
     stillK.forEach(function (k0) {
       still.push(k0 + (m >> 1));
-      for (var q2 = k0; q2 < k0 + m; q2++) { bx += wx[q2]; by += wy[q2]; bz += wz[q2]; bn++; }
+      for (var q2 = k0; q2 < k0 + m; q2++) { bx += cwx[q2]; by += cwy[q2]; bz += cwz[q2]; bn++; }
     });
     if (bn) { bx /= bn; by /= bn; bz /= bn; } else { bx = 0; by = 0; bz = 1; }
 
@@ -158,9 +241,9 @@
     for (k = 1; k < n; k++) {
       var d2 = t[i0 + k] - t[i0 + k - 1]; if (d2 > brk) d2 = 0;
       var f = G * d2 / 2;
-      vx[k] = vx[k - 1] + (wx[k] + wx[k - 1] - 2 * bx) * f;
-      vy[k] = vy[k - 1] + (wy[k] + wy[k - 1] - 2 * by) * f;
-      vz[k] = vz[k - 1] + (wz[k] + wz[k - 1] - 2 * bz) * f;
+      vx[k] = vx[k - 1] + (cwx[k] + cwx[k - 1] - 2 * bx) * f;
+      vy[k] = vy[k - 1] + (cwy[k] + cwy[k - 1] - 2 * by) * f;
+      vz[k] = vz[k - 1] + (cwz[k] + cwz[k - 1] - 2 * bz) * f;
     }
 
     // corrections: zero velocity wherever the sensor is still, and (vertical only) at the top of each flight
@@ -172,6 +255,7 @@
     VEL.level10 = findContacts.TH;
     var fl = barMode ? [] : VEL.flights, level = VEL.level && fl.length > 0;
     var T = t[i1] - t[i0], ha = still.slice(), va = still.slice(), BA = null;
+    var resid = null, rvs = [], tang = 0, stopD = stopNow(), stopBest = null;
     if (barMode) {
       BA = barAnchors(n, wz, bn && bz > 0.5 ? bz : 1, mgs, stillK, m, vz, gxs, gys, gzs, i0);
       if (VEL.rest && BA.anchors.indexOf(W1 - i0) < 0) BA.anchors.push(W1 - i0);
@@ -180,8 +264,140 @@
     } else {
       if (VEL.rest) { ha.push(n - 1); va.push(n - 1); }
       if (level) fl.forEach(function (j) { va.push(Math.round((j.i0 + j.i1 + 1) / 2) - i0); });
-      pinned(vx, ha.slice()); pinned(vy, ha.slice()); pinned(vz, va);
+      // How far the sum is off where it must read zero: the largest horizontal speed built up from
+      // one still moment to the next, before pinned() takes it out. It is the page's own measure of
+      // how much to trust the horizontal speeds of this window.
+      var hs = ha.slice().sort(function (a, b) { return a - b; });
+      for (k = 1; k < hs.length; k++) rvs.push(Math.sqrt(Math.pow(vx[hs[k]] - vx[hs[k - 1]], 2) + Math.pow(vy[hs[k]] - vy[hs[k - 1]], 2)));
+      if (window.__oldSum) { pinned(vx, ha.slice()); pinned(vy, ha.slice()); }
+      else { pinnedShaped(vx, ha.slice(), EN); pinnedShaped(vy, ha.slice(), EN); }
+      pinned(vz, va);
+      /* Lower-back running: speed along the body's own forward direction.
+         The sum above keeps a compass direction from the gyroscope alone, and that direction
+         swings in the same hard seconds in which "up" tips: on the sprints of 2026-12-17 the
+         runner's forward axis, as the gyroscope saw it, ended 25 to 55 degrees away from the
+         direction of the first steps although the run was straight. The braking was then taken off in
+         a direction other than the one the speed had been built in, so the speed stayed too high
+         through the slowdown (step lengths of 2.4 m after a top of 2.0 m) and several m/s were
+         left at the closing still moment.
+         Here the forward axis is fixed in the sensor: the direction of travel over the first
+         1.5 s of the run, turned into the sensor's frame and averaged. Where that axis points at
+         each moment (horizontal part, averaged over 0.6 s so the swing of the pelvis within a
+         stride drops out) is the direction of travel, whatever the gyroscope's compass has done,
+         and the acceleration along it is summed into the speed along the path. It needs no
+         straight line: on a bend it is still the speed along the path. The sideways part is not
+         summed. Done per stretch between two still moments (and after the last one), where the
+         first sum reaches 2 m/s; other stretches keep the first sum. */
+      if (dual && AN.mode === 'steps' && AN.place === 'trunk' && !window.__oldSum && !window.__noAlong) {
+        var hs2 = hs.concat([n - 1]), wsm = Math.max(1, Math.round(0.3 * DS.fs));
+        for (var sp = 0; sp + 1 < hs2.length; sp++) {
+          var sa = hs2[sp], sb = hs2[sp + 1], closed = sp + 2 < hs2.length, L = sb - sa + 1, q0 = -1;
+          if (L < DS.fs) continue;
+          for (k = sa; k <= sb; k++) if (vx[k] * vx[k] + vy[k] * vy[k] > 4) { q0 = k; break; }
+          var q1 = Math.min(sb, q0 + Math.round(1.5 * DS.fs));
+          if (q0 < 0 || q1 - q0 < 0.5 * DS.fs) continue;
+          var Fx = 0, Fy = 0, b0 = 0, b1 = 0, b2 = 0;
+          for (k = q0; k <= q1; k++) { Fx += vx[k]; Fy += vy[k]; }
+          var Fn = Math.sqrt(Fx * Fx + Fy * Fy); if (!(Fn > 0)) continue; Fx /= Fn; Fy /= Fn;
+          for (k = q0; k <= q1; k++) {
+            var cw = SQW[k], cx = SQX[k], cy = SQY[k], cz = SQZ[k];
+            b0 += (1 - 2 * (cy * cy + cz * cz)) * Fx + 2 * (cx * cy + cw * cz) * Fy;
+            b1 += 2 * (cx * cy - cw * cz) * Fx + (1 - 2 * (cx * cx + cz * cz)) * Fy;
+            b2 += 2 * (cx * cz + cw * cy) * Fx + 2 * (cy * cz - cw * cx) * Fy;
+          }
+          var bn2 = Math.sqrt(b0 * b0 + b1 * b1 + b2 * b2); if (!(bn2 > 0)) continue; b0 /= bn2; b1 /= bn2; b2 /= bn2;
+          var HX = new Float64Array(L + 1), HY = new Float64Array(L + 1), vt = new Float64Array(L);
+          for (k = 0; k < L; k++) {
+            var c2w = SQW[sa + k], c2x = SQX[sa + k], c2y = SQY[sa + k], c2z = SQZ[sa + k];
+            HX[k + 1] = HX[k] + (1 - 2 * (c2y * c2y + c2z * c2z)) * b0 + 2 * (c2x * c2y - c2w * c2z) * b1 + 2 * (c2x * c2z + c2w * c2y) * b2;
+            HY[k + 1] = HY[k] + 2 * (c2x * c2y + c2w * c2z) * b0 + (1 - 2 * (c2x * c2x + c2z * c2z)) * b1 + 2 * (c2y * c2z - c2w * c2x) * b2;
+          }
+          var pat = 0;
+          for (k = 0; k < L; k++) {
+            var lo2 = Math.max(0, k - wsm), hi2 = Math.min(L, k + wsm + 1), hx = HX[hi2] - HX[lo2], hy = HY[hi2] - HY[lo2], hn = Math.sqrt(hx * hx + hy * hy);
+            var at = hn > 0 ? ((cwx[sa + k] - bx) * hx + (cwy[sa + k] - by) * hy) / hn * G : 0;
+            if (k > 0) { var d4 = t[i0 + sa + k] - t[i0 + sa + k - 1]; if (d4 > brk) d4 = 0; vt[k] = vt[k - 1] + (at + pat) * d4 / 2; }
+            pat = at;
+          }
+          if (closed) { rvs[sp] = Math.abs(vt[L - 1]); pinnedShaped(vt, [0, L - 1], EN.subarray(sa, sb + 1)); }
+          // distance of this stretch as summed, and the shape of the correction a measured distance would use
+          var dsum = 0, hsum = 0, eA = EN[sa], eB = EN[sb] - EN[sa];
+          for (k = 1; k < L; k++) {
+            var d5 = t[i0 + sa + k] - t[i0 + sa + k - 1]; if (d5 > brk) d5 = 0;
+            var s5 = eB > 0 ? (EN[sa + k] - eA) / eB : k / (L - 1);
+            dsum += (vt[k] + vt[k - 1]) / 2 * d5; hsum += s5 * (1 - s5) * d5;
+          }
+          if (!stopBest || dsum > stopBest.sum) stopBest = { sum: dsum, h: hsum, closed: closed, vt: vt, sa: sa, L: L, eA: eA, eB: eB, Fx: Fx, Fy: Fy };
+          for (k = 0; k < L; k++) { vx[sa + k] = vt[k] * Fx; vy[sa + k] = vt[k] * Fy; }
+          tang++;
+        }
+      }
+      /* Distance to the stop (2026-12-19). One sensor on the trunk has no moment of known speed
+         inside a run, so the speed in mid-run is uncertain by 1 to 3 m/s (docs/validation.md).
+         When the distance from the start to the place where the runner stands still again is
+         typed, the longest stretch is made to cover exactly that distance. The speed is already
+         zero at both ends; the form of the correction is described below. Not applied when
+         the stretch does not end in a still moment, or when the typed distance is more than 40%
+         away from the sum (a typing error or the wrong stretch). */
+      /* Time at a mark (2026-12-20): the time from the first movement to a marked distance.
+         It fixes the distance covered up to that moment, a second point on the curve. With it
+         the correction gets a second term (see below).
+         Not applied when the mark is not reached inside the stretch, when the two cannot be
+         told apart (mark too close to the start or the stop), or when the change would exceed
+         40% of the fastest speed. */
+      var stopInfo = null, markD = markNow();
+      if ((stopD || markD) && stopBest) {
+        var sb5 = stopBest, L5 = sb5.L, v5 = sb5.vt;
+        stopInfo = { given: stopD, mark: markD, sum: sb5.sum, used: false, why: '' };
+        var k0m = 0, vmax5 = 0;
+        for (k = 0; k < L5; k++) { if (v5[k] > vmax5) vmax5 = v5[k]; }
+        for (k = 0; k < L5; k++) { if (v5[k] > 2) break; if (v5[k] < 0.5) k0m = k; }
+        var kM = -1, A1 = 0, H1 = 0, H2 = 0, Am = 0, H1m = 0, H2m = 0, tM0 = t[i0 + sb5.sa + k0m];
+        var S5 = new Float64Array(L5);
+        for (k = 0; k < L5; k++) S5[k] = sb5.eB > 0 ? (EN[sb5.sa + k] - sb5.eA) / sb5.eB : k / (L5 - 1);
+        for (k = 1; k < L5; k++) {
+          var d7 = t[i0 + sb5.sa + k] - t[i0 + sb5.sa + k - 1]; if (d7 > brk) d7 = 0;
+          var g1 = S5[k] * (1 - S5[k]), g2 = g1 * (1 - 2 * S5[k]);
+          A1 += (v5[k] + v5[k - 1]) / 2 * d7; H1 += g1 * d7; H2 += g2 * d7;
+          if (markD && kM < 0 && k > k0m) { Am += (v5[k] + v5[k - 1]) / 2 * d7; H1m += g1 * d7; H2m += g2 * d7; if (t[i0 + sb5.sa + k] - tM0 >= markD.t) kM = k; }
+        }
+        /* Form of the correction (changed 2026-12-20). One measurement: the speed is multiplied
+           by one factor, a = measured / summed. A tilt error that follows the trunk lean leaks
+           gravity in proportion to the acceleration, which is a scale on the speed; a scale also
+           leaves the speed at zero where it is zero. On the simulation this leaves 0.01 m/s per
+           step (the parabola used for one day left 0.17 m/s: its shape was wrong). Two
+           measurements: the factor and c x s(1 - s)(1 - 2s) together (s = share of the stretch's
+           rotation energy); that term adds speed in the first half and takes it away in the
+           second, or the reverse, so metres can move between the two parts of the run. (A plain
+           parabola cannot be told from the factor when the mark is near the middle.) */
+        var a5 = 1, c5 = 0;
+        if (markD) stopInfo.markSum = kM < 0 ? null : Am;
+        if (!sb5.closed) stopInfo.why = 'open';
+        else if (markD && kM < 0) stopInfo.why = 'late';
+        else if (!(A1 > 0) || (markD && !(Am > 0.02 * A1))) stopInfo.why = markD ? 'close' : 'far';
+        else if (stopD && markD) {
+          var det5 = A1 * H2m - H2 * Am;
+          if (Math.abs(det5) < 0.002 * A1 * H1) stopInfo.why = 'close';
+          else { a5 = (stopD * H2m - H2 * markD.d) / det5; c5 = (A1 * markD.d - Am * stopD) / det5; }
+        } else if (stopD) a5 = stopD / A1;
+        else a5 = markD.d / Am;
+        if (!stopInfo.why) {
+          if (!(a5 > 0.6 && a5 < 1.67) || Math.abs(c5) * 0.0962 > 0.4 * vmax5) stopInfo.why = 'far';
+          else {
+            for (k = 0; k < L5; k++) {
+              var v6 = a5 * v5[k] + c5 * S5[k] * (1 - S5[k]) * (1 - 2 * S5[k]);
+              vx[sb5.sa + k] = v6 * sb5.Fx; vy[sb5.sa + k] = v6 * sb5.Fy;
+            }
+            stopInfo.used = true; stopInfo.scale = a5; stopInfo.add = c5 * 0.0962;
+          }
+        }
+      } else if (stopD || markD) stopInfo = { given: stopD, mark: markD, sum: null, used: false, why: 'none' };
+      rvs.forEach(function (rv) { if (resid == null || rv > resid) resid = rv; });
     }
+    // where horizontal velocity is held at zero (sample numbers of the recording, in order): the
+    // trial length starts from one of them, and the notes say where the anchoring stops
+    var hAnch = (barMode ? [] : ha).map(function (k2) { return i0 + k2; }).sort(function (a, b) { return a - b; });
+    VEL.anchors = hAnch;
 
     var px = new Float64Array(n), py = new Float64Array(n), pz = new Float64Array(n);
     for (k = 1; k < n; k++) {
@@ -198,7 +414,9 @@
 
     var info = { atRest: atRest, clipped: clipped, dur: T, rest: VEL.rest, level: level, flights: fl.length, still: still.length,
       takeoff: fl.map(function (j) { return vz[j.i0 - i0]; }),
-      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1] - p0, dEndH: 0 };
+      peakUp: 0, peakDown: 0, peakH: 0, endUp: vz[k1], endH: 0, dUp: -Infinity, dDown: Infinity, dH: 0, dEndUp: pz[k1] - p0, dEndH: 0,
+      aFirst: hAnch.length ? hAnch[0] : null, aLast: hAnch.length ? hAnch[hAnch.length - 1] : null,
+      closure: TC ? { spans: TC.spans, tilt: TC.tilt, soft: TC.soft } : null, resid: resid, along: tang, stop: typeof stopInfo === 'undefined' ? null : stopInfo };
     // Forward and Side: horizontal axes fixed for the whole window. "Motion" turns them so that
     // Forward is the direction along which the sensor moves most; "Sensor" keeps the direction
     // the sensor's X axis pointed at the start of the window.
@@ -235,6 +453,12 @@
       var bc = bensonContacts(i0, n, ax, ay, az, ub, { w: QW, x: QX, y: QY, z: QZ }, vx, vy, still.length > 0 || VEL.rest);
       if (bc && bc.filter(function (c) { return c.to != null; }).length >= 2) { VEL.contacts = bc; VEL.flights = flightsFrom(bc); VEL.method = 'benson'; }
     }
+    // Lee's rule, on the unfiltered fore-aft acceleration along the direction the Benson port finds. Kept for
+    // validation only: no control sets AN.method to 'lee', only the test hook of a debug build does (see leeContacts)
+    if (!barMode && AN.mode === 'steps' && AN.place === 'trunk' && AN.method === 'lee') {
+      var lc = leeContacts(i0, n, ax, ay, az, ub, { w: QW, x: QX, y: QY, z: QZ }, vx, vy, still.length > 0 || VEL.rest);
+      if (lc && lc.filter(function (c) { return c.to != null; }).length >= 2) { VEL.contacts = lc; VEL.flights = flightsFrom(lc); VEL.method = 'lee'; }
+    }
     if (!barMode && AN.mode === 'steps' && AN.place === 'trunk' && AN.method === 'cal' && VEL.contacts) {
       var cc = calibrated(VEL.contacts);
       if (cc) { VEL.contacts = cc; VEL.flights = flightsFrom(cc); VEL.method = 'cal'; }
@@ -248,6 +472,66 @@
     VEL.barWin = { i0: W0, n: nw, w0: 0, w1: nw - 1, vz: sub(vz), pz: sub(pz, p0), wx: sub(wx), wy: sub(wy), wz: sub(wz), gv: VEL.bar.gv, bz: VEL.bar.bz,
       falls: BA ? BA.falls.filter(function (f) { return f.e >= s0 && f.s <= s1; }).map(function (f) { return { s: Math.max(f.s, s0) - s0, e: Math.min(f.e, s1) - s0 }; }) : [],
       anchors: BA ? BA.anchors.filter(inW).map(function (k2) { return k2 - s0; }) : [] };
+  }
+  /* ---------- tilt closure between still moments (running and jumps, not lifting) ----------
+     While the body runs or bounds, the orientation kept from the gyroscope drifts: at the next
+     still moment, where the accelerometer shows gravity again, "up" was found 4 to 19 degrees off
+     in the maintainer's runs and bounds (10 degrees after a 10 s sprint with its slowdown). One
+     degree of tilt leaks 0.17 m/s2 of gravity into the horizontal acceleration, so on that sprint
+     the summed horizontal velocity read 16 m/s at the final still moment instead of 0, and the
+     straight-line correction of that error (pinned) left a peak of 11.6 m/s.
+     At every still block the mean ground-frame acceleration must point straight up; the small
+     rotation that would bring it there is that block's tilt error (two numbers: the turn about the
+     two horizontal axes; a turn about the vertical cannot be seen without a compass). Between two
+     still blocks the error is taken to build up in proportion to the rotation energy passed
+     (the sum of the squared rotation rate), not to time, because it builds while the body moves
+     hard and not while it stands; each acceleration sample is turned back by the error
+     interpolated that way. Before the first still block and after the last one the nearest
+     block's error is kept: there is nothing to close against, so a run that does not end in a
+     still moment is not corrected after its start.
+     With "End at rest" on, the last quarter second of the window counts as a still block too when
+     its total acceleration averages within 0.15 g of 1 g.
+     Evidence (docs/validation.md, "Tilt closure"): on sim-sprint.txt, a simulated sprint with known
+     speed whose gyroscope drifts by the measured amount, peak speed read 38% low without it and
+     13% low with it, distance 41% and 13% low. On the real sprints there is no reference: the
+     peaks went from 11.6, 11.2 and 15.2 m/s to 9.3, 9.2 and 9.8 m/s. Speed in the middle of a real
+     run has not been checked against a measured one. window.__noClosure switches it off (tests). */
+
+  function tiltClosure(wx, wy, wz, n, i0, stillK, m, mgs, gx, gy, gz) {
+    var B = stillK.map(function (k0) { return { k: k0, c: k0 + (m >> 1) }; }), k, q, soft = false;
+    if (VEL.rest && n > 2 * m && !(B.length && B[B.length - 1].k + m > n - m)) {
+      var e0 = n - m, sm = 0; for (q = e0; q < n; q++) sm += mgs[q]; sm /= m;
+      if (Math.abs(sm - 1) < 0.15) { B.push({ k: e0, c: n - 1 }); soft = true; }
+    }
+    if (!B.length) return null;
+    B.forEach(function (b) {
+      var sx = 0, sy = 0, sz = 0;
+      for (q = b.k; q < b.k + m; q++) { sx += wx[q]; sy += wy[q]; sz += wz[q]; }
+      var gh = Math.sqrt(sx * sx + sy * sy), phi = Math.atan2(gh, sz);
+      // rotation vector (radians) that turns the measured gravity onto the vertical: about (g x up)
+      b.ex = gh > 0 ? sy / gh * phi : 0; b.ey = gh > 0 ? -sx / gh * phi : 0;
+    });
+    var E = new Float64Array(n), tiltMax = 0;
+    for (k = 1; k < n; k++) { var w2 = gx[i0 + k] * gx[i0 + k] + gy[i0 + k] * gy[i0 + k] + gz[i0 + k] * gz[i0 + k]; E[k] = E[k - 1] + (w2 === w2 ? w2 : 0); }
+    for (k = 1; k < B.length; k++) { var de = Math.sqrt(Math.pow(B[k].ex - B[k - 1].ex, 2) + Math.pow(B[k].ey - B[k - 1].ey, 2)) * 180 / Math.PI; if (de > tiltMax) tiltMax = de; }
+    var ox = new Float64Array(n), oy = new Float64Array(n), oz = new Float64Array(n), j = 0, last = B.length - 1;
+    for (k = 0; k < n; k++) {
+      while (j < last && k >= B[j + 1].c) j++;
+      var ex, ey;
+      if (k <= B[0].c) { ex = B[0].ex; ey = B[0].ey; }
+      else if (j >= last) { ex = B[last].ex; ey = B[last].ey; }
+      else {
+        var den = E[B[j + 1].c] - E[B[j].c], f = den > 0 ? (E[k] - E[B[j].c]) / den : (k - B[j].c) / (B[j + 1].c - B[j].c);
+        ex = B[j].ex + (B[j + 1].ex - B[j].ex) * f; ey = B[j].ey + (B[j + 1].ey - B[j].ey) * f;
+      }
+      var th = Math.sqrt(ex * ex + ey * ey), a1 = wx[k], a2 = wy[k], a3 = wz[k];
+      if (th < 1e-9) { ox[k] = a1; oy[k] = a2; oz[k] = a3; continue; }
+      var ux = ex / th, uy = ey / th, c = Math.cos(th), s = Math.sin(th), d = (ux * a1 + uy * a2) * (1 - c);
+      ox[k] = a1 * c + uy * a3 * s + ux * d;
+      oy[k] = a2 * c - ux * a3 * s + uy * d;
+      oz[k] = a3 * c + (ux * a2 - uy * a1) * s;
+    }
+    return { x: ox, y: oy, z: oz, spans: last, tilt: tiltMax, soft: soft };
   }
   /* ---------- lifting: sensor on a plate (lever arm) ----------
      A sensor stuck on a plate sits at a distance r from the bar axis. When the plate spins

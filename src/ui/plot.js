@@ -189,7 +189,8 @@
       }
       if (!(AN.mode === 'steps' && AN.place !== 'trunk') && VEL.contacts) {
         ctx.fillStyle = TH.mark;
-        VEL.contacts.forEach(function (c) { if (c.td == null || c.to == null) return; var xa = X(c.td), xb = X(c.to); if (xb >= 0 && xa <= W) ctx.fillRect(xa, padT + ph - 5, Math.max(2, xb - xa), 5); });
+        // in Steps, a stretch that holds several counted landings is no single contact (stepRows): no bar
+        VEL.contacts.forEach(function (c) { if (c.td == null || c.to == null || (AN.mode === 'steps' && c.steps > 1)) return; var xa = X(c.td), xb = X(c.to); if (xb >= 0 && xa <= W) ctx.fillRect(xa, padT + ph - 5, Math.max(2, xb - xa), 5); });
       }
       if (!(AN.mode === 'steps' && AN.place !== 'trunk')) R.jumps.forEach(function (j) {
         var xa = X(j.t0 != null ? j.t0 : t[j.i0]), xb = X(j.t1 != null ? j.t1 : t[Math.min(j.i1 + 1, N - 1)]); if (xb < 0 || xa > W) return;
@@ -381,9 +382,9 @@
          ['rest', 'End at rest', 'Remove drift by assuming the sensor is still at the end of the window']].forEach(function (o) {
           var tb = document.createElement('button'); tb.type = 'button'; tb.className = 'chip';
           tb.setAttribute('aria-pressed', VEL[o[0]] ? 'true' : 'false');
-          tb.setAttribute('title', o[2]);
+          tb.setAttribute('title', o[2]); tb.setAttribute('data-vel', o[0]);
           tb.innerHTML = '<b>' + o[1] + '</b>';
-          tb.addEventListener('click', function () { VEL[o[0]] = !VEL[o[0]]; tb.setAttribute('aria-pressed', VEL[o[0]] ? 'true' : 'false'); changed(); });
+          tb.addEventListener('click', function () { VEL[o[0]] = !VEL[o[0]]; if (o[0] === 'rest') VEL.restSet = true; tb.setAttribute('aria-pressed', VEL[o[0]] ? 'true' : 'false'); changed(); });
           chips.appendChild(tb);
         });
         var axb = document.createElement('button'); axb.type = 'button'; axb.className = 'chip';

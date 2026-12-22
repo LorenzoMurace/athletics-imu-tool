@@ -1,7 +1,7 @@
   /* The controls around the panels: readout, buttons, chips, the contact level and the depth
    threshold, re-theming. */
 
-  function changed() { if (V3.play) togglePlay(); V3.t = null; if (DS) computeVelocity(); updateReadout(); updateChips(); updateButtons(); if (DS) renderAnalysis(); draw(); }
+  function changed() { if (V3.play) togglePlay(); V3.t = null; if (DS) computeVelocity(); updateReadout(); updateChips(); updateButtons(); if (DS) renderAnalysis(); draw(); if (DS) daySync(); }
 
   function updateButtons() {
     var any = marks.A != null || marks.B != null, both = marks.A != null && marks.B != null;
