@@ -7,6 +7,7 @@
 | [`validation.md`](validation.md) | accuracy of each rule, how it was measured and on what data; a dated record of the analyses |
 | [`file-formats.md`](file-formats.md) | the `.txt` and `.wplay` files of the WitMotion app, the Bluetooth packets, the files the page writes |
 | [`hardware.md`](hardware.md) | sensor settings, range, mounting for each measure |
+| [`WT9011DCL-Datasheet.pdf`](WT9011DCL-Datasheet.pdf) | the manufacturer's datasheet of the sensor (© WitMotion, not covered by the GPL licence) |
 | [`decisions.md`](decisions.md) | design decisions and their reasons |
 | [`roadmap.md`](roadmap.md) | what is planned, untested or limited |
 

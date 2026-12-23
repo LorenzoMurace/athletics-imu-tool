@@ -2,6 +2,9 @@
 
 ## Sensor: WitMotion WT9011DCL
 
+Manufacturer's datasheet (v23-0608, © WitMotion Shenzhen Co., Ltd; not covered by this repository's
+licence): [`WT9011DCL-Datasheet.pdf`](WT9011DCL-Datasheet.pdf).
+
 - Identifies itself as **WT901BLE67**; Bluetooth 5 (BLE); rechargeable.
 - Output up to 200 Hz; accelerometer ±16 g; gyroscope ±2000 °/s; angles from WitMotion's own
   Kalman-type fusion (not used by the page's analysis).
