@@ -36,7 +36,7 @@ are stamped the same way.
 gravity direction over all still stretches anywhere in the recording, carried back to the first
 sample with the gyroscope. If there is no still stretch, it averages the first 60 s.
 
-Why: the maintainer objected to “average the first 10 s” (“I will be moving for sure”), and noise at a
+Why: an athlete cannot be assumed to stand still for the first seconds of a recording, and noise at a
 window start used to tip the vertical axis (contact times changed by ~27 ms with the window
 start; after the fix ~1 ms).
 
@@ -177,7 +177,7 @@ measured distance in metres from the start to where the runner stands still agai
 
 - Applied to the stretch of 3c with the longest summed distance, and only when that stretch ends
   in a still moment (or End at rest closes it).
-- Form of the correction (changed 2026-12-20 after the maintainer objected to 0.2 m/s left on
+- Form of the correction (changed 2026-12-20 because the first form left 0.2 m/s on
   the simulation). One measurement: the speed is multiplied by a = measured / summed. A tilt
   error that follows the trunk lean leaks gravity in proportion to the acceleration, which is a
   scale on the speed, and a scale keeps the speed at zero where it is zero. The first version
@@ -256,7 +256,7 @@ kept; toe-off is moved. Fitted on the dataset (`validation/fit_formula.py`). Bet
 accuracy at 15–25 km/h, but only ~1/3 of the number comes from the athlete's own signal: it pulls
 everyone toward the dataset's average runner at that cadence and shrinks real differences
 between athletes to ~0.4×. Less certain outside 15–25 km/h (held-out speeds: −17 to +10 ms bias).
-On the maintainer's own run 190 ms was judged too high; for trained sprinters the Original reading may
+On a field run 190 ms was judged too high; for trained sprinters the Original reading may
 be closer. Kept as a separate button, not the default.
 
 ### 4c. Benson 2019 (`bensonContacts`, `bensonCore`)
@@ -267,7 +267,7 @@ code; 0.20 s since 2026-12-17, see below); touchdown = braking minimum
 of fore-aft acceleration between peaks (rank rule); toe-off = earlier minimum ≥ 0.1 s after the
 previous contact, else jerk peak. The page finds the fore-aft axis itself: the horizontal
 direction whose pattern repeats each step (5° search); sign from travel direction if anchored,
-else braking-before/push-after (88% correct). Unstable on the maintainer's waistband run (175–315 ms):
+else braking-before/push-after (88% correct). Unstable on a field run with the sensor in the waistband (175–315 ms):
 small fore-aft signal (±0.5 g), several braking dips per step, side-to-side wobble.
 
 **Why it fails on sprints (checked 2026-12-17).** On the sled sprints it returns 21–24 contacts of
@@ -282,7 +282,7 @@ step time. With the spacing at 0.20 s (debug build: `__viewer.benson(th, minGap)
 every step (all seven sprints: 30–36 contacts against the free-fall rule's 31–37 for athlete A,
 19–25 against 20–26 for B) with per-sprint median contacts within −24 to +42 ms of the free-fall
 rule's, touchdown 10–29 ms earlier, toe-off within ±29 ms, IQR 70–94 ms against 32–46 (A). Even then its touchdown sits on a shallow
-dip: on a sled sprint there is little braking at landing, so the method's premise is weak. Decision (2026-12-17, maintainer): the shipped port uses 0.20 s. On the dataset (15–25 km/h,
+dip: on a sled sprint there is little braking at landing, so the method's premise is weak. Decision (2026-12-17): the shipped port uses 0.20 s. On the dataset (15–25 km/h,
 step time ≥ 0.26 s) this changes 28 of 135 trials slightly and the figures not at all in substance:
 right foot median +14 ms (was +15), IQR 29 (was 33), 59% within 20 ms (was 57%), 131 of 135 trials
 paired (was 135; four sequences now hold a double detection). The port remains a published
@@ -316,7 +316,7 @@ Limits: tested at 15–25 km/h on the shank; bounds with an active free-leg swin
 For rapidity drills (skipping). Sagittal angle = integrated main-axis rotation with 0.3 Hz drift
 removal, 12 Hz low-pass. Turning points where the angle reverses by ≥ 15°. A cycle runs from one
 top of the knee lift to the next (0.12–1.5 s). Per cycle: time, **Range = top minus the
-immediately previous low** (the maintainer's definition), Lift (3D tilt from the standing start), Up/Down
+immediately previous low** (the definition used in coaching these drills), Lift (3D tilt from the standing start), Up/Down
 peak °/s. Stats: cycle rate mean/max, both-legs rate (×2). The first lift is not listed (no
 previous top) — offered to add, not requested. Simulation: 3.00/s, 80°, 755 °/s exact.
 
@@ -346,7 +346,7 @@ A bar moving at constant speed also reads 1 g, so bar mode is stricter:
 
 ## 8a. Lifting: sensor on a plate, lever arm (`plateArm`, `plateNote`)
 
-The maintainer mounts the sensor on a plate. A plate spins on the sleeve, and a sensor on its face sits
+The sensor is often mounted on a plate. A plate spins on the sleeve, and a sensor on its face sits
 at a distance r from the bar axis, so on top of what a sensor on the axis would read it feels
 α × r + ω × (ω × r) (ω the rotation rate and α its change, both in the sensor's frame), and its
 velocity differs from the bar's by ω × r. The sensor's own turning was already handled by the
@@ -402,7 +402,7 @@ to 1.5 s at the bottom). Depth = drop from the start of the descent to the botto
 adjustable (−/+ in 5 cm, Auto = half the deepest descent, min 10 cm). Auto also drops rises
 slower than 35% of the best peak, and sink-and-stand after a landing unless ≥ 50% of the best.
 **Bar off the shoulders**: if free fall starts during the rise, the bar left the shoulders through
-its own speed (not a jump squat — corrected by the maintainer); the rise ends there and the off time
+its own speed (not a jump squat); the rise ends there and the off time
 is reported. Tuned on 8 real recordings: exactly 2 reps found in each (count known); a ninth
 (`squat_a_5.txt`, 105 kg) checks that the window start does not change the result.
 
@@ -597,7 +597,7 @@ steps of error; more when no still moment follows the run. Needs a sprint over a
   stride. Page's own ankle rule is better on the dataset.
 - **Lee 2010 (lower back, fore-aft)**: an early trial gave −20 ms and IQR 24 with the true axis,
   but IQR 44 when the axis was found automatically. On 2026-12-21 the method was implemented as a
-  third selectable rule of the page and taken out of the interface the same day by the maintainer.
+  third selectable rule of the page and taken out of the interface the same day.
   - *What was built.* `leeCore`, `leeContacts` and `localMaxima` in `steps.js`, a port of the
     MATLAB function `Lee_2010.m` released with the dataset (Lubrano, repository `Running_IMU`, MIT
     licence; method of Lee, Mellifont and Burkett, J Sci Med Sport 13 (2010) 270–273). Touchdown is
@@ -634,7 +634,7 @@ steps of error; more when no still moment follows the run. Needs a sprint over a
     tried as a third lower-back contact rule, and removed”. Do not offer it again without a
     reference measurement on sprints showing that it times the steps.
 - **Bergamini 2012 (trunk, 2nd derivative of gyro magnitude)**: paper lacks feature details;
-  nothing consistent on the maintainer's data.
+  nothing consistent on the field recordings.
 - **Lowering the free-fall level**: removes bias but widens spread (floor + 0.0 g: 0 ms, IQR 50).
 - **Tangent extrapolation / other toe-off levels on the lower back**: shift bias only; spread
   stays 36–40 ms because it is between runners, not between steps.
@@ -652,6 +652,6 @@ steps of error; more when no still moment follows the run. Needs a sprint over a
 The level TH has three settings, shown as "Level" under the contact rule:
 - **0.5 g** (default): floor + 0.5 g, clamped 0.2–0.8 g. Floor = 20th percentile of the 10 Hz signal between first and last peak.
 - **− / +**: floor + margin in 0.05 g steps (0–1.5 g), no clamp except ≥ 0.05 g. Manual, for comparing.
-- **Flight p95**: run the rule once, take the raw samples of every flight from toe-off to 30 ms before the next touchdown (the landing edge is excluded; nothing is trimmed after toe-off, by the maintainer's choice), set TH at their 95th percentile (0.05–0.8 g), then detect touchdown and toe-off again.
-On the maintainer's run rec_20261114_122557 each −0.05 g adds about 2 ms of contact; Flight p95 gave 0.13 g and about +6 ms.
+- **Flight p95**: run the rule once, take the raw samples of every flight from toe-off to 30 ms before the next touchdown (the landing edge is excluded; nothing is trimmed after toe-off, by design), set TH at their 95th percentile (0.05–0.8 g), then detect touchdown and toe-off again.
+On the field run rec_20261114_122557 each −0.05 g adds about 2 ms of contact; Flight p95 gave 0.13 g and about +6 ms.
 Flight p95 is not the default: on the dataset it was worse (see validation.md).

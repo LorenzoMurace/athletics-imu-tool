@@ -126,7 +126,7 @@ def gurchiek(a, w, t, contacts, t_start_guess, detrend=True, stop_at=40.0, end_t
     return dict(info, t=t, v=v, vraw=vraw, ks=ks, p=p)
 
 
-# ---------- run on the maintainer's sprints (data/private, git-ignored) ----------
+# ---------- run on the field sprints (data/private, git-ignored) ----------
 # Contacts and the time axis come from the page itself: build the debug page first
 # (python3 build.py --debug --out build/viewer-test.html), then
 #   python3 validation/gurchiek2018.py data/private/sprint_20261217_set5.txt [...]

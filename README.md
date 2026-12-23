@@ -84,8 +84,8 @@ src/ui/                   the page, one module per concern (see docs/architectur
 sample/                   the recording shown when the page first opens
 tests/                    Node tests for the readers; browser regression suite; simulated recordings
 validation/               accuracy against the Lubrano et al. photocell dataset
-docs/                     architecture, algorithms, validation, file formats, hardware, decisions, roadmap
-data/                     data/examples/ (ten tracked example recordings); your own go in data/private/ (git-ignored)
+docs/                     architecture, algorithms, validation, file formats, hardware, decisions, roadmap (index: docs/README.md)
+data/                     data/examples/ (ten example recordings); recordings of your own go in data/private/ (git-ignored)
 ```
 
 ## Development
@@ -149,6 +149,12 @@ The sensor sends 20-byte packets: `0x55 0x61`, then nine little-endian 16-bit va
 spaces them evenly at the sensor's rate and marks real dropouts as gaps. File formats are in
 [`docs/file-formats.md`](docs/file-formats.md).
 
-## Licence
+## Status
 
-GPL-3.0. See [`LICENSE`](LICENSE).
+The software is a working prototype. Running contact time is the only measure validated against a
+reference; what is untested or limited is listed in [`docs/roadmap.md`](docs/roadmap.md).
+
+## Citation and licence
+
+To cite the software, see [`CITATION.cff`](CITATION.cff). Released under GPL-3.0: see
+[`LICENSE`](LICENSE).

@@ -11,7 +11,7 @@ what the page reports, and whether to trust it.
 ## Steps
 
 1. **Ask what it is if you don't know**: movement, athlete, sensor position and orientation,
-   number of reps/steps, distance, load, whether there is video. The file name often hints. Note it in `data/README.md`.
+   number of reps/steps, distance, load, whether there is video. The file name often hints. Note it in `data/private/README.md`.
 2. **Quick look**: `python3 .claude/skills/analyse-recording/scripts/inspect_recording.py FILE`
    → rate, dropouts, still share, clipping, sensor orientation, main rotation axis, and a plot
    (acc, gyro, ground-vertical acc, still stretches). View the PNG. Zoom with `--from/--to`.

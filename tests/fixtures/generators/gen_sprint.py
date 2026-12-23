@@ -15,7 +15,7 @@ yaws 8 degrees once per stride, a quarter of a stride apart, and pitches 3 degre
 Sensor: mounted turned on the body, reads the specific force and the rotation rate averaged over
 each 5 ms sample, with the usual noise and gyroscope offset.
 
-Gyroscope error (invented): on the maintainer's sprints the orientation summed from the gyroscope
+Gyroscope error (invented): on the field sprints the orientation summed from the gyroscope
 ended 6 to 19 degrees off after a run, and the cause is not known. To have a recording with
 known speed and distance in which the same thing happens, the simulated gyroscope reads its x
 axis 14% high and its z axis 12% low. That is far more than a real scale error; it is only a way

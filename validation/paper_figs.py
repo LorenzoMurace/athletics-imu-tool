@@ -25,7 +25,8 @@ OUT = os.path.join(ROOT, 'paper')
 # lb_v15_51: 15 km/h, T at its most common value (the 0.2 g lower limit, 57 of 135 trials); contacts 2-4 show both
 # outcomes of the initial-contact search: the rise followed back to its crossing of T, and (second contact) a rise
 # that starts above T, whose slope is extended down to T (blue segment).
-TRIAL = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ('bench', 'speed') else 'lb_v15_51.txt'
+TRIAL = sys.argv[1] if len(sys.argv) > 1 and sys.argv[1] not in ('bench', 'speed') else 'lb_v15_4.txt'
+FIRST = {'lb_v15_4.txt': 5, 'lb_v20_17.txt': 1, 'lb_v15_51.txt': 1}     # first of the three contacts shown, per trial
 plt.rcParams.update({'font.family': 'serif', 'font.serif': ['Times New Roman', 'DejaVu Serif'], 'font.size': 8,
                      'axes.linewidth': 0.6, 'xtick.major.width': 0.6, 'ytick.major.width': 0.6,
                      'mathtext.fontset': 'stix'})
@@ -60,7 +61,8 @@ def fig1():
     t = tr['t0'] + np.arange(len(av)) / fs
     C = [c for c in C if c.get('td') is not None and c.get('to') is not None]
     mid = len(C) // 2
-    sel = C[1:4] if TRIAL in ('lb_v20_17.txt', 'lb_v15_51.txt') else C[max(0, mid - 1):mid + 2]   # three consecutive contacts
+    first = int(sys.argv[2]) if len(sys.argv) > 2 and sys.argv[2].isdigit() else FIRST.get(TRIAL, max(0, mid - 1))
+    sel = C[first:first + 3]                               # three consecutive contacts
     x0, x1 = sel[0]['td'] - 0.09, sel[-1]['to'] + 0.10
     z = lambda x: (x - x0) * 1000                          # ms from the left edge
     m = (t >= x0) & (t <= x1)

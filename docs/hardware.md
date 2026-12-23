@@ -6,10 +6,10 @@
 - Output up to 200 Hz; accelerometer ±16 g; gyroscope ±2000 °/s; angles from WitMotion's own
   Kalman-type fusion (not used by the page's analysis).
 - No onboard memory (as far as known): everything is streamed.
-- Settings (WitMotion app): 200 Hz output; bandwidth 98 Hz suggested (the maintainer's sensor runs at 256 Hz; avoid
+- Settings (WitMotion app): 200 Hz output; bandwidth 98 Hz suggested (the recordings in this repository were made at 256 Hz; avoid
   ≤ 42 Hz, it smears impacts); 6-axis mode (no magnetometer); accelerometer calibration on a
   level table each session; keep the sensor still at the start for the gyro.
-- Range: ~20 m measured by the maintainer; WitMotion advertises 50 m (open air, best case). The body
+- Range: ~20 m measured in use; WitMotion advertises 50 m (open air, best case). The body
   blocks the signal. Tape does not matter unless metal-backed. No repeaters exist; options for
   whole-lap recording: a USB adapter with external antenna on a laptop, or an onboard-logging
   sensor (Movella DOT ~€150 at ~120 Hz, Movesense).
@@ -33,7 +33,7 @@
 | Lower back | sacrum, taped to skin (waistband works but wobbles) | flight time, rhythm, both legs, jumps, bounds | precise contact time; left/right asymmetry |
 | Ankle | above the outer malleolus, on bone, taped | contact time (validated), stride time | flight (only one foot), bounds with active free leg (untested) |
 | Thigh | front/side of the thigh, mid-length | rapidity drills (knee lift rate, range) | contact, force |
-| Barbell | on the bar near the sleeve, or on a plate's face (the maintainer's choice): then spin that plate two or three turns by hand with the bar at rest before the set, so the page can measure the sensor's distance from the axis and take the spin out (algorithms §8a) | squat, snatch, any lift velocity | — |
+| Barbell | on the bar near the sleeve, or on a plate's face (the usual choice here): then spin that plate two or three turns by hand with the bar at rest before the set, so the page can measure the sensor's distance from the axis and take the spin out (algorithms §8a) | squat, snatch, any lift velocity | — |
 | Leg press pad | fixed to the moving pad, rigid | leg press force profile | — |
 
 Advice that applies to everything: stand still for 1–2 s somewhere in each recording; with a bar,

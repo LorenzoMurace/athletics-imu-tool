@@ -38,7 +38,7 @@ Validation against the published running dataset: see `validation/README.md` (ne
    `--debug` build as `interface.html`.
 2. **Run the regression suite before and after any change to `src/ui/` or `src/core.js`.**
    "truth" checks (simulated recordings with known answers) must never fail. "golden" checks
-   (his real recordings) may change only for a reason you can state; then run `--update` and say
+   (real recordings) may change only for a reason you can state; then run `--update` and say
    in the commit message which values moved and why.
 3. **Accuracy claims need evidence.** Any new or changed detection rule is tested on the dataset
    (`validation/`) or on a simulation with a known answer, and reported honestly: bias (median),
@@ -75,7 +75,7 @@ Validation against the published running dataset: see `validation/README.md` (ne
 | `tests/regression.py`, `tests/expected.json` | browser regression suite and its golden values |
 | `tests/fixtures/` | simulated recordings with known answers, and their generators |
 | `validation/` | page-vs-photocell validation on the Lubrano et al. 2026 dataset |
-| `data/private/` | real recordings (git-ignored); catalogue in `data/README.md` |
+| `data/private/` | real recordings (git-ignored); catalogue in `data/private/README.md` |
 | `docs/` | architecture, algorithms, validation results, file formats, hardware, decisions, roadmap |
 
 Start with `docs/architecture.md` for the code map, `docs/algorithms.md` for every detection

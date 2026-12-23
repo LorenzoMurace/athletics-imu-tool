@@ -3,6 +3,11 @@
 How accurate each rule is, how it was measured, and on what. Reproduce with `validation/`
 (see its README) and `tests/regression.py`.
 
+The headline figures are in the sections “Method” and “Results”. The sections after them are a
+dated record of the individual analyses, in the order in which they were made; a later section
+supersedes an earlier one where they differ, and says so. Recordings made with the sensor itself
+have no reference instrument and are reported for consistency only.
+
 ## Reference dataset
 
 Lubrano M. et al. (2026), J. Biomech. 206:113539, “contact time” study. Data:
@@ -38,7 +43,7 @@ available for now. What moved, old → new: lower back both feet, median −8.8 
 ## Method
 
 - Each trial is degraded to look like the WitMotion (`validation/dataset.py: degrade`): low-pass at
-  256 Hz, the sensor's bandwidth setting used for the maintainer's recordings (the chip's digital filter,
+  256 Hz, the sensor's bandwidth setting used for the field recordings (the chip's digital filter,
   applied before the output rate is reduced), then every 4th sample with no further anti-alias
   filter, so content between 100 and 256 Hz folds into the 200 Hz stream as it does in the sensor;
   clipped at ±16 g and ±2000 °/s. `export_trials.py --bw 98` reproduces the 98 Hz setting instead.
@@ -161,7 +166,7 @@ left −9.0 / 38.0 / 45%; ankle −4.0 / 13.0 / 84% (n 304). The aliased impacts
 3. **Cadence explains part of the offset** → the Linear formula. A model from cadence alone
    (no contact signal) already gives IQR 30 ms, close to the Original rule's 42: the Original rule
    adds limited absolute information.
-4. For steps like the maintainer's run (stride ~694 ms, Original ~178 ms) the photocell said median
+4. For steps like the field run (stride ~694 ms, Original ~178 ms) the photocell said median
    197 ms, range 147–231 ms (n 45): the formula gives the dataset average; an individual can be
    far from it.
 
@@ -182,13 +187,13 @@ or one run with the ankle sensor) would remove the offset. This fits the planned
 | Leg press pad, peak RFD (10 ms window) | 31.3 / 41.9 / 52.7 kN/s vs true peak dF/dt 31.2 / 42.1 / 53.2 (within 1%); the former 20 ms window gave 30.8 / 41.3 / 51.5. The simulated pushes are smooth, so this shows the window is unbiased, not how it behaves on noisy real pushes |
 | Jump squat, 3 reps, 60 kg entered (`sim-jumpsquat.txt`) | take-off velocity 1.204 / 1.504 / 1.776 vs 1.2 / 1.5 / 1.8 m/s; flight 245 / 305 / 366 vs 245 / 306 / 367 ms; height from flight 7.4 / 11.4 / 16.4 vs 7.3 / 11.5 / 16.5 cm; from take-off velocity 7.4 / 11.5 / 16.1 cm; depth 35.2 / 39.7 / 45.4 vs 35 / 40 / 45 cm. One simulation, rules not tuned on it except the local velocity sum (§9a), which was added after the first run showed +0.10 m/s on rep 1. Not a test on real data |
 
-## Maintainer's recordings (no reference; consistency only)
+## Field recordings (no reference; consistency only)
 
 - Lower-back run `rec_20261114_122557`: 12 steps, 2.88 steps/s; Original 178 ms mean (SD 9);
   Linear formula 190 ms (SD 3); Benson 175–315 ms (unstable). No odd/even alternation.
 - Ankle `rec_20261114_153626` (strides): contacts 230, 210, 220, 230, 290 ms; `…152904`
   (bounces): 250, 255, 315 ms.
-- Squats (9 files, 3 lifters): 2 reps found in each, matching the maintainer's count. Peak bar speeds
+- Squats (9 files, 3 lifters): 2 reps found in each, matching the count noted at recording. Peak bar speeds
   1.3–1.7 m/s, depths 36–55 cm. The ninth (`squat_a_5.txt`, 105 kg, sensor on a plate) is also
   the window check: the same two reps (depth 53 cm, 0.69 and 0.60 m/s) with the window over the
   whole file or starting at 5, 10, 14.5 or 15 s. Before 2026-12-16 it gave one rep of 16 cm over
@@ -203,7 +208,7 @@ or one run with the ankle sensor) would remove the offset. This fits the planned
 
 (Figures of this section predate the pairing by order of Dec 2026 and the 256 Hz pipeline; the
 comparison, not the absolute values, is what it records.)
-`WTV_THMODE=auto python3 validation/page_eval.py lb trunk fall`, scored with score.py. No parameters were tuned on this data (30 ms and p95 were the maintainer's choice), so these are test figures.
+`WTV_THMODE=auto python3 validation/page_eval.py lb trunk fall`, scored with score.py. No parameters were tuned on this data (30 ms and p95 were set beforehand), so these are test figures.
 
 | Level | Median | IQR | Within 20 ms | 5–95% | n / trials |
 |---|---|---|---|---|---|
@@ -217,7 +222,7 @@ Between-trial IQR rose from 41.7 to 45.1; within-trial stayed about 7. The level
 | Each flight (per-flight p95; touchdown uses the flight before, toe-off the flight after) | −10.7 ms | 44.6 | 41% | −49..+36 | 359; 130/135 |
 
 Each flight: left foot −7.7 ms / IQR 36.0 / 44%. Between-trial IQR 44.8, within-trial 7.3. Kept as the "Each flight" button, not the default.
-The "Linear formula" button was removed from the page at the maintainer's request (too crowded); `calibrated()` stays in src/ui/steps.js, reachable with AN.method = 'cal'.
+The "Linear formula" button was removed from the page to keep the interface uncluttered; `calibrated()` stays in src/ui/steps.js, reachable with AN.method = 'cal'.
 
 ## Paper statistics (Dec 2026, `validation/paper_stats.py`, `validation/paper_figs.py`)
 
@@ -270,7 +275,7 @@ soft tissue. Mean vertical acceleration over the flights of a trial: median −0
 
 ### A single percentile instead of floor + 0.5 g? (Dec 2026, `validation/level_percentile.py`)
 
-The maintainer asked whether T could simply be a percentile of the filtered vertical acceleration
+The question was whether T could simply be a percentile of the filtered vertical acceleration
 between the first and last peak. Right foot, same trials:
 
 | Level | T median [5–95%] | Steps (coverage) | Median | IQR | Within 20 ms | Median at 15 / 20 / 25 km/h |
@@ -307,7 +312,7 @@ flight itself, so a level near the floor would be crossed in mid-flight, which i
 
 ## Recordings made with the sensor itself (Dec 2026, `validation/real_recordings.py`)
 
-No reference instrument: consistency only. 39 distinct recordings (14 min) in the maintainer's private
+No reference instrument: consistency only. 39 distinct recordings (14 min) in the private
 folder: 29 at exactly 200 Hz, the others 182.6–198.8 Hz; 8 with gaps (28 gaps in all).
 Six lower-back running recordings (one run with the sensor taped at the sacrum, five sled sprints):
 
@@ -329,7 +334,7 @@ Six lower-back running recordings (one run with the sensor taped at the sacrum, 
 
 ## Sprints with the sensor itself (Dec 2026, `validation/real_sprints.py`)
 
-No reference instrument: consistency only, on the maintainer's private recordings (lower back taped at
+No reference instrument: consistency only, on private field recordings (lower back taped at
 the sacrum, sled behind on a tensioned rope, four-point stance start). Athlete A: five sprints, two
 unloaded (A1, A2) and three with 10 kg on the sled (A3, A4, A6). Athlete B: three sprints (2 kg, 7 kg
 twice). Plus one jog at the sacrum (athlete A) and one sled sprint with the sensor at the ankle.
@@ -378,13 +383,13 @@ twice). Plus one jog at the sacrum (athlete A) and one sled sprint with the sens
 - Ankle sled sprint: the phone was isolated from the sensor, so the stream arrived at 182.6 Hz with
   three gaps and the ankle rule gave 7 complete contacts (106–170 ms) of about 30 steps. Not a
   result on the rule (left out of the paper); it needs a clean swing peak on each side of a contact.
-- Lifts (`real_recordings.py` results; squat sets from three athletes, snatch sets the maintainer's): 11 barbell squat sets known to hold 2 reps: 2 found in
+- Lifts (`real_recordings.py` results; squat sets from three athletes, snatch sets from one athlete): 11 barbell squat sets known to hold 2 reps: 2 found in
   all; mean velocity 0.57–0.82 m/s; two sets at 85 kg: set means 0.77 and 0.76 m/s. Four snatch
   sets, each a deadlift followed by two snatches: the page returned 3 lifts in each, the deadlift
   included (its peak 2.03–2.16 m/s; the snatch mode does not tell a deadlift from a snatch). Snatch
   peak velocity 2.67–2.71 m/s at 50 kg, 2.27–2.42 m/s at 60 kg (set means 2.37, 2.35, 2.31).
 - Stream: 41 recordings (887 s): 31 at exactly 200 Hz, 10 at 182.6–198.8 Hz, 8 with gaps (28).
-  The maintainer's observation: reception degrades when the back of the phone is covered.
+  Observed in use: reception degrades when the back of the phone is covered.
 
 
 - **Benson port on the same sprints (2026-12-17):** 21–24 contacts of 220–277 ms because its
@@ -392,7 +397,7 @@ twice). Plus one jog at the sacrum (athlete A) and one sled sprint with the sens
   give the same; the found axis is 90–100° on every run of subject 1). At 0.20 s spacing it finds
   every step with median contacts within 15 ms of the free-fall rule's but a 2–3× wider spread
   (details and numbers: `docs/algorithms.md` §4c). Since 2026-12-17 the shipped port uses 0.20 s
-  (maintainer's decision); on the dataset this moved the Benson row above from 319 steps (79%),
+  (design decision); on the dataset this moved the Benson row above from 319 steps (79%),
   +15.0 / 32.5 / 57% to 326 (81%), +14.0 / 28.7 / 59%, 131 of 135 trials paired. Its coverage is below the free-fall
   rule's 92% because touchdown is searched between two vertical peaks, so the step of the first peak
   has no touchdown and the first stance of a trimmed trial is lost (absent in 127 of 135 trials, the
@@ -438,7 +443,7 @@ medians. Per trial (pairing by order), the two summaries of the page's own conta
 error −12 ms (IQR 36) at the lower back; −3 (IQR 11) versus −4 (IQR 12) at the ankle. The change
 between two runs is the same with means (26 ms) and medians (26 ms) with both feet. On the sled
 sprints, 6-step windows: |mean − median| 3.6 ms median, 6.8 ms 90th, 14 ms at most (a window that
-straddles the slow-down). The mean was kept (maintainer's decision); the median would resist a
+straddles the slow-down). The mean was kept (design decision); the median would resist a
 single mis-detected step better and would cost nothing.
 
 ## Speed along the body's forward direction, soft first steps (2026-12-18, `validation/sum_shape.py`)
@@ -467,7 +472,7 @@ and the two sled examples in `data/examples/`. “Old” is the committed sum (`
   step after the fastest is longer than the longest before it.
 - What is still wrong or unknown. The closing speeds of 1–3 m/s are the size of the error to
   expect in mid-run. Set 5 reads its fastest step at about 23 m and 8.6–9.0 m/s from 15 to 35 m,
-  falling after about 35 m; the maintainer's account is a rise up to about 40 m and about
+  falling after about 35 m; the account from the session is a rise up to about 40 m and about
   10 m/s. Distance to the first irregular steps (where the slowdown begins) sums to 43 m, which
   agrees; the speed does not rise as described and is probably 1 m/s low late in the acceleration.
   Steps 7 and 8 of set 5 still read 2.3 m (intervals of 390 and 485 ms: bounding steps, or one
@@ -491,8 +496,8 @@ simulated gyroscope has invented scale errors of +14% and −12%. A scale error 
 a tilt error proportional to the lean, so gravity leaks in proportion to the acceleration:
 speed × (1 − 0.9 × 0.12) = 0.89. The error is gone when the trunk is upright again, so nothing
 is left at the still moments and no closure can see it. A real gyroscope's scale error is 1–3%,
-which would cost 1–3%, so **this number is not evidence about real runs** (an earlier note to
-the maintainer used it as such; that was wrong). What does carry over: any tilt error that comes
+which would cost 1–3%, so **this number is not evidence about real runs** (an earlier note
+used it as such; that was wrong). What does carry over: any tilt error that comes
 and goes with the trunk lean is invisible to the still moments.
 
 **Can the tilt be calibrated away as a fixed error of this sensor's gyroscope?** No.
@@ -549,8 +554,8 @@ Tried here on 2026-12-19, not adopted:
 - **Time course of the tilt read from the sideways leak of gravity** (no true sideways
   acceleration on a straight, direction of travel from the body axis). Simulation: RMS speed
   error 0.60 → 0.51 m/s. Set 5: the tilt appears within about a second, 5–6 s into the run
-  (where the steps turn irregular), and the speed then rises to 11.1 m/s at 48 m, as the
-  maintainer describes. But set 2 stays at 6.9 m/s, and set 4 and the unloaded sled example
+  (where the steps turn irregular), and the speed then rises to 11.1 m/s at 48 m, as
+  reported from the session. But set 2 stays at 6.9 m/s, and set 4 and the unloaded sled example
   break (sideways part of the final tilt too small: 15% and 52% of samples usable; speeds of
   5.9 and 3.5 m/s). Fits one recording; not shipped.
 
@@ -573,7 +578,7 @@ because on real runs the first metres are the reliable part (Gurchiek 2018: limi
 three times wider at 30–40 m than at 0–10 m) and a scale changes them most. The tolerances of
 the three truth tests (±0.15 m, ±0.35 m/s, ±0.15 s) were set after seeing these results.
 
-Set 5 of 2026-12-17, distance to the stop given by the maintainer as about 80 m (sensor alone:
+Set 5 of 2026-12-17, distance to the stop reported as about 80 m (sensor alone:
 70.7 m, fastest step 9.05 m/s):
 
 | Distance typed | Fastest step | After | Longest step (two-stride mean) | Mean step |
@@ -582,8 +587,8 @@ Set 5 of 2026-12-17, distance to the stop given by the maintainer as about 80 m 
 | 80 m | 10.13 | 29 m | 2.43 | 1.79 |
 | 82 m | 10.40 | 29 m | 2.45 | 1.83 |
 
-So ±2 m on the distance is ±0.27 m/s on the top speed. 10.1 m/s agrees with the maintainer's
-own estimate of about 10 m/s, which is a consistency check with one recording, not a validation.
+So ±2 m on the distance is ±0.27 m/s on the top speed. 10.1 m/s agrees with the
+estimate made at the session of about 10 m/s, which is a consistency check with one recording, not a validation.
 Open: the fastest step comes at about 29 m (steps 14–18 are level at 9.8–10.1 m/s, to about
 40 m), and steps 7–8 read 2.4 m. Still needed: a time at a marked distance.
 
@@ -624,7 +629,7 @@ Speed per step against the true mean speed of the same step, `sim-sprint.txt` (3
 | both, mark 0.1 s slow | scale + early/late term | 0.24 | +0.37 | 7.90 |
 | both, stop 1.2 m short | scale + early/late term | 0.21 | −0.40 | 7.43 |
 
-The 0.2 m/s the maintainer called absurd was the parabola's shape, nothing else. The scale is
+The 0.2 m/s left on the simulation was the parabola's shape, nothing else. The scale is
 exact here because the simulated error is a scale; on real runs the form is still untested, and
 the rows with wrong inputs show what a measuring error costs: 1.2 m or 0.1 s is 0.2–0.3 m/s, and
 with two measurements an error in one is not averaged out, it is fitted (0.4 m/s at worst).
@@ -702,7 +707,7 @@ moments before and after the run, so the tilt error changes sign half-way and it
 speed partly cancels at the end while staying in the middle (in the simulation: check 1.6 m/s,
 peak 3.0 m/s low).
 
-The maintainer’s estimate for these runs (2026-12-17): set 5 “around 10 m/s”, set 4 (sled) lower.
+The estimate made at the session for these runs (2026-12-17): set 5 “around 10 m/s”, set 4 (sled) lower.
 Page now: 9.8 m/s instantaneous peak and 8.7 m/s for the fastest step in set 5; 9.2 and 7.8 m/s
 in set 4. The running speed is the second of each pair (see “Which number is the running speed”
 below): about 13% under the runner’s estimate, which is not a measurement either. `run_lower_back` (easy run, 9 dropouts)
@@ -728,7 +733,7 @@ against a true 3.70 s (+0.3 s, because the summed distance is 12% short).
 | 4 (sled, End at rest) | 2.02 s | 3.28 s | 4.45 s |
 | 5 (End at rest) | no counted step within 10 m | 3.40 s | 4.50 s |
 
-Maintainer (2026-12-18): set 5 was a progressive acceleration, so a slower time to 20 m than
+Session notes (2026-12-18): set 5 was a progressive acceleration, so a slower time to 20 m than
 set 4 (sled, full start) is expected; the 20 → 30 m splits (1.10 s in set 5 against 1.27 and
 1.17 s) put set 5 ahead at speed, as the runner describes. The order of the sets is therefore plausible;
 the size of the times is still unverified (a few tenths of a second, from the simulation).
@@ -742,12 +747,12 @@ body’s centre of mass does not have (a few tenths of a m/s in sprinting): it i
 with the pelvis and the tilt error within the step. The peak of the speed averaged over a stride
 is 8.60, 8.15 and 7.80 m/s in sets 5, 2 and 4, the same as the fastest step. So the running speed
 the page can state is the speed per step: **8.7 m/s** top speed in set 5, against the
-maintainer’s “around 10 m/s”, about 13% low, the same shortfall as on the simulation. The earlier
+estimated “around 10 m/s”, about 13% low, the same shortfall as on the simulation. The earlier
 sentence here that 9.8 m/s agreed with the runner’s estimate compared the wrong number. The page now says
 “top speed” for the fastest step and marks the instantaneous peak as not a running speed.
 
 **Where the speed error enters, and the new sum** (2026-12-18, `validation/sum_shape.py`;
-prototype in Python on the raw rows, then the page). The maintainer: set 5 is a progressive
+prototype in Python on the raw rows, then the page). Session notes: set 5 is a progressive
 acceleration over about 40 m and then a slowdown, about 10 m/s; the page had its top speed at
 step 8 (12 m) and falling from there.
 
@@ -786,7 +791,7 @@ step 8 (12 m) and falling from there.
   the new sum in 7 of 10 recordings, by 0.1–0.3 m/s; it does not separate the two page versions,
   because the old page already used the end gravity.
 
-What this supports: the shape of set 5 now matches what the maintainer describes (rising to
+What this supports: the shape of set 5 now matches the session notes (rising to
 9.66 m/s at 35 m, then falling; the sled run lower), and the result no longer hangs on a
 quarter-second reading of gravity at a walking end. What it does not: there is still no measured
 speed. The simulation, whose error is of another kind (a gyroscope scale error that follows the
@@ -946,7 +951,7 @@ What could not be reproduced as published:
 - The Kalman filter is described only in an online appendix that is not in the article. The
   re-implementation uses gyroscope integration from the 1-s still interval, with the
   accelerometer used, optionally, only when the total reading is within 0.1 g of 1 g.
-- The magnetometer sets only the initial heading against the track. The maintainer’s
+- The magnetometer sets only the initial heading against the track. The field
   recordings have none (6-axis mode), so the track direction is taken as the mean heading, which
   the detrend imposes anyway. The forward axis is taken as the direction of the horizontal speed
   summed over the first second.
@@ -954,7 +959,7 @@ What could not be reproduced as published:
 - The bounds on vm and τ are the paper’s own photocell means ± 3 SD (4.97–11.75 m/s,
   0.49–1.51 s), because the values derived from its references are not given.
 
-Results on the maintainer’s sprints of 2026-12-17 (no reference; the page’s values are shown for
+Results on the field sprints of 2026-12-17 (no reference; the page’s values are shown for
 comparison only):
 
 | Recording | Raw peak before step 3 | Model fitted up to | Peak after step 3 | Time at 40 m | Page peak / distance |
@@ -987,7 +992,7 @@ Verdict:
   first-orientation estimate is the limit. A constraint from a speed–time model does not remove
   a tilt error of 10–25°.
 
-**Correction (2026-12-18, maintainer): sets 1–4 of 2026-12-17 were all sled-resisted** (15, 5, 2
+**Correction (2026-12-18): sets 1–4 of 2026-12-17 were all sled-resisted** (15, 5, 2
 and 2 kg); set 5 was a progressive acceleration followed by a slowdown. Earlier notes in this
 file call sets 1–3 sprints and only set 4 a sled run. The speed notes above should be read with
 that in mind: a heavier sled explains slower runs, and it does not change the drift results.
@@ -1083,7 +1088,7 @@ The contact times of steps 3 to 6 are single stretches by the rule and have no r
 ## Lee 2010 tried as a third lower-back contact rule, and removed (2026-12-21, `validation/lee_port.py`, `validation/lee_real.py`)
 
 **The rule is not in the page.** It was offered as the button “Lee 2010” on 2026-12-21 and taken
-out of the interface the same day by the maintainer, because on the recordings made with the
+out of the interface the same day, because on the recordings made with the
 sensor it gave a contact time to 118 of 244 steps (table below). The figures of this section are
 kept as the record of that trial. The code of the port remains in `src/ui/steps.js` for validation
 and runs only in a debug build, where `__viewer.rule('lee')` sets it; `page_eval.py lb trunk lee`,
@@ -1237,13 +1242,13 @@ function to run: `validation/work/published/SUMMARY.md`.
   409 landings by the page’s own step detector, which favours the Original rule): landings given a
   contact 96% (Original), 95% (Benson port), 85% (Patoz), 72% (Lee: nothing returned in one sled
   sprint and in the jog); irregular step intervals 4 of 393 (1%), 10%, 4%, 15%; contacts within
-  100–300 ms 94%, 93%, 80%, 79%. The maintainer’s observation that the Original rule segments runs
+  100–300 ms 94%, 93%, 80%, 79%. The observation that the Original rule segments runs
   more regularly holds; completeness is equal to the Benson port’s.
 - Verdict: the Original rule stays the default for segmentation with unknown mounting; it is less
   precise per step than Lee and reads half of a change across speeds. The ankle rule is far ahead of
   the released shank functions, **but it is in-sample** (next section).
 
-## Where the two own rules come from (2026-12-21, evidence in the private `paper/provenance.md`)
+## Where the two own rules come from (2026-12-21)
 
 - **Original (lower back)** is a variant of the sacral vertical-acceleration threshold methods (Day et
   al. 2021, Patoz et al. 2022): the level is set per recording and both events are timed on the
@@ -1300,9 +1305,53 @@ IQR 51 ms; error of a change between two trials of one runner at one speed, 95th
 the page: 715 (93%), −11 ms, IQR 43 ms, 24 ms (295 pairs). This is a comparison on the data on which the level rule was kept,
 not a test of it.
 
+## Is the Patoz function wrong, or is contact a fixed share of step time? (2026-12-23)
+
+`python validation/step_share.py`, same 135 lower-back trials and pairing;
+step time is half the trial's median stride from the method's own touchdowns. In-sample description, no fit.
+
+| | Patoz 2022 function (616 stances) | Photocell, same stances | Our rule (708) |
+|---|---|---|---|
+| Contact / step time, median (IQR) | 0.455 (0.037) | 0.535 (0.088) | 0.539 (0.162) |
+| at 15 / 20 / 25 km/h | 0.453 / 0.457 / 0.456 | 0.561 / 0.516 / 0.516 | 0.529 / 0.544 / 0.554 |
+| range of the runners’ medians | 0.44–0.46 | 0.47–0.60 | 0.42–0.68 |
+| between runners at one speed, r with the photocell share (15 / 20 / 25) | 0.01 / 0.34 / 0.46 | – | 0.81 / 0.85 / 0.11 |
+
+The photocell contact is not a fixed share of step time: the share differs between runners (0.47–0.60) and
+falls from 15 to 20 km/h. The Patoz function returns 0.44–0.46 for every runner at every speed, so it is
+27 ms short in the median and does not show which runner has the longer contact for a given step time.
+
+Changes between two trials of one runner (trial means), 95th percentile of the absolute error:
+
+| Predictor of the photocell change | Same speed, Patoz set (203 pairs) | Same speed, our set (295 pairs) | Different speeds, Patoz set (433) | Different speeds, our set (627) |
+|---|---|---|---|---|
+| the method | 16.9 | 23.3 | 40.3 | 57.9 |
+| 0.46 × change in step time | 16.6 | 18.1 | 39.9 | 41.9 |
+| no change at all | 21.4 | 19.4 | 75.9 | 72.0 |
+
+- The Patoz function and “0.46 × step time” are the same predictor (r 0.76 at one speed, 0.94 across speeds).
+  It is right about changes to the extent that step time is: the photocell change correlates 0.62 with the
+  change in step time and 0.60 with the Patoz change (partial correlation given step time 0.25).
+- At one speed the real changes are small (SD of the photocell change 10 ms, 95th percentile 19–21 ms). Our
+  rule’s 23 ms is therefore not smaller than the error of assuming that nothing changed. The same-speed test
+  bounds the noise a method adds; it does not show that a real change is detected. Our rule’s change follows
+  the photocell’s with r 0.47, slope 0.61 (partial given step time 0.35).
+- Across speeds, where the real change is large, step time alone gives 40–42 ms and our rule 58 ms.
+- Between runners at 15 and 20 km/h our rule orders the runners’ contact share as the photocells do (r 0.81,
+  0.85); at 25 km/h it does not (r 0.11, 8 runners).
+
+### Error within a trial against natural step-to-step variability (2026-12-23)
+
+Same pairing, our lower-back rule. For the 172 series of one foot in one trial with at least three paired
+stances: SD of the photocell contact time within the series, median 7.6 ms (IQR 3.6–12.5); SD of our error
+within the series, median 11.8 ms (IQR 7.6–19.8); the error SD is the larger in 72% of the series. With both
+feet of a trial together (123 trials with at least four stances): 7.5 ms against 17.9 ms, larger in 85%. The
+error of one stance is therefore larger than the natural variation between the steps of a run, and differences
+between single steps of one run cannot be read. In-sample description.
+
 ## Lower-back rule: where initial contact is read (2026-12-22)
 
-Question from the maintainer: where the walk back from the 2 g sample stops above the level T at a
+Question: where the walk back from the 2 g sample stops above the level T at a
 sample that fails to decrease, should initial contact be moved down to T? `validation/ic_walk_variants.py`
 repeats the page's rule in Python (0 disagreements with the page on 135 trials) with other ways of going
 back; toe-off is unchanged. Same 135 lower-back trials, 200 Hz, ±16 g, pairing of the paper. All variants
@@ -1324,7 +1373,7 @@ Picking the variant by IQR on nine runners and scoring on the tenth: 713 stances
 IQR 42.0 ms, 47% within 20 ms, so the gain in spread does not hold out of sample; the smaller bias does.
 The change between 15 and 20 km/h stays under-read by every variant (−14 to −25 ms against −33 ms).
 
-**Adopted on 2026-12-22 (maintainer's decision): the slope extension.** It is now the page's rule
+**Adopted on 2026-12-22 (design decision): the slope extension.** It is now the page's rule
 (`findContacts`); run through the page it reproduces the Python variant exactly: 708 of 766 stances
 (92%), median −3.5 ms [−7.6, +1.9], IQR 41.3 ms [37.1, 44.9], 48% within 20 ms [43, 53], by speed
 −16.5 / +3.3 / +4.5 ms; error of a change between two trials of one runner at one speed 23.3 ms
@@ -1350,7 +1399,7 @@ flights and two contacts by 2–4 ms; shared set 5, one contact 170 → 188 ms a
 
 ## Coverage: stances at the cut ends of a trial and stances inside it (2026-12-22)
 
-Question from the maintainer: an unpaired stance whose signal is incomplete is a different thing from
+An unpaired stance whose signal is incomplete is a different thing from
 one missed inside a trial, where the full signal is available. The published trials are cut to the
 walkway, so the first and the last photocell stance of each trial (both feet taken together at the
 lower back) sit at the ends of the IMU signal. `validation/coverage_split.py` counts them apart; the
