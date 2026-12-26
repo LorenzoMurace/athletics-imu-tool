@@ -196,7 +196,9 @@ constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
 |---|---|
 | Time from the beep to lift-off | 2–7 ms late, inside the stated ± of the beep (17–21 ms) |
 | Difference in lift-off from 20 kg | +3.6 ms at 60 kg, +2.4 ms at 100 kg |
-| Force at 300, 500 and 700 ms | within 60 N in 24 of 25 lifted readings; the other lifted 2 ms before 300 ms and read “< 981 N” for 991 N |
+| End of the push | 3–10 ms late |
+| Time to peak | within 7 ms at 100 kg; undefined at 20 and 60 kg, whose simulated force has a flat top |
+| Force at 300 and 500 ms | within 60 N in 14 of 15 readings during the push; the other lifted 2 ms before 300 ms and read “< 981 N” for 991 N |
 | Peak force; peak velocity | within 1%; within 0.01 m/s |
 | Weight that is never lifted | “< 1569 N” at every time |
 

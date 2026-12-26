@@ -146,7 +146,7 @@
   $('markTime').addEventListener('input', function () { if (DS) changed(); });
   $('trialLen').addEventListener('input', function () { $('dayTrial').value = $('trialLen').value; if (DS) changed(); });
 
-  dayRestore(); rosterRestore();
+  dayRestore(); rosterRestore(); curveRestore();
   $('saveBtn').addEventListener('click', saveRec);
   $('shareFileBtn').addEventListener('click', shareRec);
   $('dirBtn').addEventListener('click', pickDir);

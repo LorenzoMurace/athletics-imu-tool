@@ -61,12 +61,7 @@
         add('peak speed in the push', mn(R.map(function (r) { return r.vmax; })), 'm/s', 2);
         if (B.load) { add('peak force', mn(R.map(function (r) { return r.Fpk; })), 'N', 0); add('peak power', mn(R.map(function (r) { return r.Ppk; })), 'W', 0); }
       } else if (B.curve) {
-        var lift = curveLift(R); if (lift >= 0) add('beep to lift', lift * 1000, 'ms', 0, true);
-        curveNums(R).slice(0, -1).forEach(function (x, i) {
-          if (x == null) return;
-          add('force at ' + Math.round(CURVE.at[i] * 1000) + ' ms', Math.abs(x) * (B.load ? B.load * 9.80665 : 1), B.load ? 'N' : '×', B.load ? 0 : 2);
-          if (x < 0) E[E.length - 1].below = true;
-        });
+        E = curveExtra(R, B.load);
       } else if (B.lift === 'snatch') {
         add('peak height', mn(R.map(function (r) { return r.height * 100; })), 'cm', 0);
         add('drop under the bar', mn(R.map(function (r) { return r.caught ? r.drop * 100 : null; })), 'cm', 0);
@@ -240,6 +235,7 @@
   function dayWhat(s) { return s.kind.replace(/^(Force curve test).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
 
   function renderDay() {
+    curveRefresh();
     var who = $('whoName').value.trim(), names = [], seen = {}, has = DAY.sets.length > 0;
     DAY.sets.forEach(function (s) { var k = s.who.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(s.who); } });
     $('dayDate').textContent = has ? dayDate(DAY.date) + ', ' + DAY.sets.length + (DAY.sets.length === 1 ? ' set' : ' sets') : '';

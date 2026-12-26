@@ -824,6 +824,7 @@ async def case_forcecurve(P, c):
     """A bar on pins pushed at a beep, 20 / 60 / 100 / 160 kg; true values from generators/gen_forcecurve.py."""
     # per weight: force at 300, 500 and 700 ms after each beep (None: not lifted yet), peak force
     T = {20: ([356, 356, 356], [244, 201, 177], [31, 37, 41], 356), 60: ([993, 796, 891], [835, 1068, 1068], [115, 89, 94], 1068), 100: ([None, 991, None], [1371, 1404, 1387], [406, 509, 438], 1435), 160: ([None] * 3, [None] * 3, [None] * 3, None)}
+    END = {20: [518, 503, 493], 60: [527, 566, 549], 100: [607, 572, 592]}
     LIFT = {20: [216.3, 200.9, 190.9], 60: [229.9, 269.1, 251.9], 100: [333.4, 297.8, 317.5]}
     await P.pg.evaluate('window.__viewer.dayClear(); window.__viewer.rosterClear()')
     await P.pg.evaluate('window.__viewer.set(null, null)')
@@ -844,14 +845,19 @@ async def case_forcecurve(P, c):
         report(c, '%d kg: time from the beep to the lift' % kg, all(r[1] == '–' if kg == 160 else abs(float(r[1]) - LIFT[kg][i]) <= 10 for i, r in enumerate(rows)), '%s, true %s' % ([r[1] for r in rows], LIFT.get(kg)))
         for col, ms, tr in ((2, 300, T[kg][0]), (3, 500, T[kg][1]), (4, 700, T[kg][2])):
             got = [r[col] for r in rows]
-            # a push that lifts within 10 ms of the time may read either way
-            ok = all((g == W) if t is None else (num(g) is not None and abs(num(g) - t) <= 80) or (kg in LIFT and abs(LIFT[kg][i] - ms) < 10 and g == W) for i, (g, t) in enumerate(zip(got, tr)))
-            report(c, '%d kg: force at %d ms within 80 N of the truth, or less than the weight' % (kg, ms), ok, '%s, true %s' % (got, tr))
+            # a push that lifts or ends within 10 ms of the time may read either way; once it is over, a dash
+            over = lambda i, g: kg in END and ((ms > END[kg][i] and g == '–') or (abs(END[kg][i] - ms) <= 12 and (g == '–' or num(g) <= kg * 9.80665 + 80)))
+            ok = all(over(i, g) or ((g == W) if t is None else (g != '–' and num(g) is not None and abs(num(g) - t) <= 80) or (kg in LIFT and abs(LIFT[kg][i] - ms) < 10 and g == W)) for i, (g, t) in enumerate(zip(got, tr)))
+            report(c, '%d kg: force at %d ms within 80 N of the truth, less than the weight, or over' % (kg, ms), ok, '%s, true %s' % (got, tr))
         if kg == 160:
             report(c, '160 kg never lifts: its peak is less than its weight', [r[5] for r in rows] == [W] * 3, str([r[5] for r in rows]))
         else:
             truth(c, '%d kg: peak force (N)' % kg, max(num(r[5]) for r in rows), T[kg][3], T[kg][3] * 0.03)
             report(c, '%d kg: lift-off within the stated ± of the beep, plus 5 ms' % kg, all(r['pm'] is not None and abs(r['lo'] * 1000 - x) <= r['pm'] * 1000 + 5 for r, x in zip(reps, LIFT[kg])))
+        if kg in END:
+            report(c, '%d kg: the curve ends with the push, within 15 ms' % kg, all(abs(r['end'] * 1000 - x) <= 15 for r, x in zip(reps, END[kg])), '%s, true %s' % ([round(r['end'] * 1000) for r in reps], END[kg]))
+        if kg == 100:      # the lighter weights hold a flat top, where any moment can be the highest
+            report(c, '100 kg: time to peak within 30 ms', all(abs(float(r[6]) - x) <= 30 for r, x in zip(rows, (583, 547, 567))), str([r[6] for r in rows]))
         await P.click('#dayAdd')
     await P.shot('forcecurve-analysis', '#analysis')
     g = await P.pg.evaluate('''() => { const d = document.getElementById('dayCurves'), L = [...d.querySelectorAll('.curveline')].map(x => x.style.stroke);
@@ -859,7 +865,7 @@ async def case_forcecurve(P, c):
         rows: [...d.querySelectorAll('tbody tr')].map(r => [...r.cells].map(x => x.innerText.trim())), wide: document.documentElement.scrollWidth, table: document.getElementById('dayTable').innerText }; }''')
     report(c, 'the graph under the table of the day has nine curves in three colours', g['lines'] == 9 and g['colours'] == 3 and g['below'], str((g['lines'], g['colours'], g['below'])))
     report(c, 'weights in order, then the highest and its share of the peak', [r[0].split(' ')[0] for r in g['rows']] == ['20', '60', '100', '160', 'Highest', '%'], str(g['rows']))
-    report(c, '100 kg had mostly not lifted by 300 ms; bars that slow down at 700 ms are left out of the highest', g['rows'][2][2] == '< 981' and g['rows'][4][4] in ('–', '< 1569') and g['rows'][5][4] == '–' and g['rows'][5][5] == '100%')
+    report(c, '100 kg had mostly not lifted by 300 ms; at 700 ms every push is over', g['rows'][2][2] == '< 981' and g['rows'][4][4] == '–' and [r[4] for r in g['rows'][:3]] == ['–'] * 3 and g['rows'][5][4] == '–' and g['rows'][5][5] == '100%')
     report(c, 'the weight that never lifted is in the table of the day as less than its weight', '< 1569' in g['table'])
     truth(c, 'no sideways scrolling at 390 px', g['wide'], 390, 0)
     await P.shot('forcecurve-force', '#dayCurves')
@@ -868,6 +874,25 @@ async def case_forcecurve(P, c):
     await P.pg.wait_for_timeout(150)
     report(c, 'the graph switches to velocity', 'Velocity, m/s' in await P.pg.inner_text('#dayCurves'))
     await P.pg.locator('#dayCurves [data-curve="F"]').click()
+    # tapping the graph: with three times set the nearest moves, a tap on a line removes it, then there is room for a new one
+    async def tap(at):
+        await P.pg.locator('#dayCurves .curvegraph').scroll_into_view_if_needed()
+        x, y = await P.pg.evaluate('''at => { const g = document.querySelector('#dayCurves .curvegraph'), r = g.getBoundingClientRect(), d = g.dataset.x.split(',').map(Number);
+          return [r.left + (d[1] + at / d[3] * (d[2] - d[1])) / d[0] * r.width, r.top + r.height / 2]; }''', at)
+        await P.pg.mouse.click(x, y)
+        await P.pg.wait_for_timeout(120)
+        return await P.pg.evaluate("[...document.querySelectorAll('#dayCurves thead th')].slice(2, -2).map(x => parseInt(x.innerText))")
+    near = lambda got, want: len(got) == len(want) and all(abs(a - b) <= 10 for a, b in zip(got, want))
+    g1 = await tap(0.4)
+    report(c, 'with three times set, a tap moves the nearest', len(g1) == 3 and near(sorted(g1)[-1:], [700]) and any(abs(x - 400) <= 10 for x in g1), str(g1))
+    g2 = await tap(0.7)
+    report(c, 'a tap on a line removes it', len(g2) == 2 and max(g2) < 600, str(g2))
+    g3 = await tap(0.6)
+    report(c, 'and the next tap adds a time', len(g3) == 3 and near(g3[-1:], [600]), str(g3))
+    txt = await P.pg.evaluate('window.__viewer.dayText()')
+    report(c, 'the summary of every set follows the times', txt.count(' at %d ms' % g3[0]) >= 12 and ' at 300 ms' not in txt.replace(' at %d ms' % g3[0], '') , txt[-400:])
+    await P.pg.locator('#dayCurves [data-curve="reset"]').click()
+    await P.pg.wait_for_timeout(120)
     o = json.loads(await P.pg.evaluate('window.__viewer.daySets("Anna")'))
     report(c, 'the sets file keeps the curves', all(len(s['curves']) == 3 for s in o['sets']))
     txt = await P.pg.evaluate('window.__viewer.dayText() + window.__viewer.dayCsv()')

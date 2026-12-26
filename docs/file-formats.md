@@ -70,7 +70,7 @@ ends (in the chosen folder; "Save all" writes it too, or downloads it). UTF-8 JS
   "sets": [ { "id", "who", "n", "when" (ms), "mode", "place", "lift", "method", "load", "kind",
               "unit", "dec", "lower", "values" (one per rep), "power", "best", "mean", "count",
               "extra" (the set's other numbers),
-              "curves" (force curve test only: lift-off, null if never lifted; end; acceleration in g
+              "curves" (force curve test only: lift-off, null if never lifted; end of the push; acceleration in g
               and velocity from the beep), "summary", "file",
               "recording": "<the recording as the phone app's .txt text>" } ] }
 ```

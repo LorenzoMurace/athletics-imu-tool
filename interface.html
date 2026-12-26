@@ -178,7 +178,9 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .curvehead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
 .curvekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
 .curvekey i, .curvedot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
-.tbl td.slow { color: var(--muted); }
+.curvegraph { cursor: pointer; touch-action: manipulation; }
+.empty.curvehint { margin-top: 0; }
+.curvetbl th { vertical-align: bottom; line-height: 1.2; }
 .tbl tr.curvesum td { font-weight: 600; }
 .dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -313,7 +315,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
         <button type="button" data-lift="lpss" aria-pressed="false" aria-label="Leg press, push and release">LPSS</button>
         <button type="button" data-lift="up" aria-pressed="false">Any lift</button>
       </div>
-      <div class="seg" id="curveBox" style="display:none"><button type="button" id="curveBtn" aria-pressed="false" title="A squat from pins, pushed at a beep: force at 300, 500 and 700 ms and peak">Force curve test</button></div>
+      <div class="seg" id="curveBox" style="display:none"><button type="button" id="curveBtn" aria-pressed="false" title="A squat from pins, pushed at a beep: force at chosen times and peak">Force curve test</button></div>
       <div class="thr" id="lvlBox" role="group" aria-label="Contact level above the flight floor">
         <span>Level</span>
         <button type="button" id="lvlDown" aria-label="Lower the contact level">−</button>
@@ -2985,7 +2987,9 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
      after a usual reaction of about 200 ms), and the peak (maintainer, 2026-12-26).
      Rule, per beep: gravity = mean vertical acceleration over the half second before the beep (the
      bar must be still there: SD under 0.05 g); velocity is summed from the beep, starting at zero.
-     The push is the first rise that reaches 0.1 m/s and 5 cm; it ends at the top of the rise.
+     The push is the first rise that reaches 0.1 m/s and 5 cm; the bar stops at the top of the rise.
+     End of the push: the last peak of velocity before the top (dips under 0.05 m/s ignored), where the
+     force falls back to the bar's weight. What follows, the bar slowing down, is not shown or read.
      Lift-off: force passes the bar's weight without a jump, so the acceleration leaves zero along
      a line. On its 40 Hz low-passed copy the line runs through the levels hi = 0.2 g (or half the
      peak, if less) and hi / 4 (at least 3 times the noise before the beep), and lift-off is where
@@ -2993,7 +2997,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
      12 ms later than light ones.
      Validation: simulation only (tests/fixtures/sim-forcecurve-*.txt). */
 
-  var CURVE = { show: 'F', at: [0.3, 0.5, 0.7] }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
+  var CURVE = { show: 'F', at: [0.3, 0.5, 0.7], FIRST: [0.3, 0.5, 0.7], MAX: 3 }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
 
   // the switch belongs to Squat; on another lift it waits, unused
   function curveOn() { return AN.mode === 'bar' && AN.lift === 'squat' && !!AN.curve; }
@@ -3045,6 +3049,14 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       }
       var tl = t0 + fr / fs - b;
       if (tl < 0.05) { out.left.push('beep ' + no + ': the bar moved before anyone can react (' + Math.round(tl * 1000) + ' ms), a false start'); return; }
+      // the end of the push: the last velocity peak that stands out by 0.05 m/s on both sides
+      var mx = lo, mn = -1, end = -1;
+      for (k = lo; k <= e; k++) {
+        if (mn < 0) { if (V[k] > V[mx]) mx = k; else if (V[k] < V[mx] - 0.05) { end = mx; mn = k; } }
+        else if (V[k] < V[mn]) mn = k;
+        else if (V[k] > V[mn] + 0.05) { mx = k; mn = -1; }
+      }
+      e = end < 0 ? mx : end;
       var A = [], Vp = [], pv = 0, ipv = lo, pa = 0, ipa = lo;
       for (k = 0; k <= e; k++) {
         A.push(Math.round(B.wz[k0 + k] / m * 1e4) / 1e4); Vp.push(Math.round((k < lo ? 0 : V[k]) * 1e4) / 1e4);
@@ -3059,22 +3071,27 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   }
 
   // what a set keeps of its pushes for the graph of the day; lo null: the bar did not lift
-  function curveKeep(R) { return R.map(function (r) { return { lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v }; }); }
+  function curveKeep(R) { return R.map(function (r) { return { no: r.no, lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v }; }); }
 
   /* Force of one push, in weights of the bar: at s seconds after the beep, or its peak. -1: the bar
-     had not lifted, so all that is known is "less than its weight". null: the rise was over. */
+     had not lifted, so all that is known is "less than its weight". null: the push was over. */
   function curveAt(r, s) {
     if (r.lo == null || s < r.lo) return -1;
-    var x = (s - r.off) * r.fs, k = Math.floor(x); if (s > r.end || k >= r.a.length - 1) return null;
+    var x = (s - r.off) * r.fs, k = Math.floor(x); if (s > r.end || k >= r.a.length) return null;
+    if (k === r.a.length - 1) return Math.max(0, r.a[k]);
     return Math.max(0, r.a[k] + (r.a[k + 1] - r.a[k]) * (x - k));
   }
 
   function curveTop(r) { return r.lo == null ? -1 : Math.max.apply(null, r.a.slice(r.i)); }
 
-  // median over pushes; "less than the weight" sorts below every number, and wins when it is in the middle
+  // seconds from the beep to the peak force
+  function curveTopT(r) { if (r.lo == null) return -1; var k = r.i, j; for (j = r.i; j < r.a.length; j++) if (r.a[j] > r.a[k]) k = j; return r.off + k / r.fs; }
+
+  /* Median over pushes. "Less than the weight" (-1) sorts below every number and a push already
+     over (null) above; either is the result when it is in the middle. */
   function curveMid(v) {
-    v = v.filter(function (x) { return x != null; }).sort(function (a, b) { return a - b; }); if (!v.length) return null;
-    var a = v[(v.length - 1) >> 1], b = v[v.length >> 1]; return a < 0 ? -1 : (a + b) / 2;
+    v = v.map(function (x) { return x == null ? Infinity : x; }).sort(function (a, b) { return a < b ? -1 : a > b ? 1 : 0; }); if (!v.length) return null;
+    var a = v[(v.length - 1) >> 1], b = v[v.length >> 1]; return a < 0 ? -1 : b === Infinity ? null : (a + b) / 2;
   }
 
   // the numbers of a group of pushes: at CURVE.at, then the peak
@@ -3083,8 +3100,52 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   // median time from the beep to lift-off, s; -1: most pushes did not lift the bar
   function curveLift(reps) { return curveMid(reps.map(function (r) { return r.lo == null ? -1 : r.lo; })); }
 
-  // a table cell. After lift-off, less than the weight means the bar is slowing down: in grey
-  function curveCell(x, load) { return '<td' + (x != null && x >= 0 && x < 1 ? ' class="slow"' : '') + '>' + curveSay(x, load).replace(/ (N|×)$/, '') + '</td>'; }
+  // the other numbers of a set, for the comparison panel of the day, at the times now chosen
+  function curveExtra(reps, load) {
+    var E = [], tm = function (label, x) { if (x != null && x >= 0) E.push({ label: label, v: x * 1000, unit: 'ms', dec: 0, lower: true }); };
+    tm('beep to lift', curveLift(reps));
+    curveNums(reps).slice(0, -1).forEach(function (x, i) {
+      if (x != null) E.push({ label: 'force at ' + Math.round(CURVE.at[i] * 1000) + ' ms', v: Math.abs(x) * (load ? load * 9.80665 : 1), unit: load ? 'N' : '×', dec: load ? 0 : 2, lower: false, below: x < 0 });
+    });
+    tm('beep to peak', curveMid(reps.map(curveTopT)));
+    return E;
+  }
+
+  // one push in the shared summary
+  function curveLine(r, load) {
+    return 'Beep ' + r.no + ': ' + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat(CURVE.at.map(function (s) { var x = curveAt(r, s); return x == null ? 'over by ' + Math.round(s * 1000) + ' ms' : curveSay(x, load) + ' at ' + Math.round(s * 1000) + ' ms'; }),
+      ['peak ' + curveSay(curveTop(r), load) + (r.lo == null ? '' : ' at ' + ms(curveTopT(r)) + ' ms')]).join(', ').replace(/&lt;/g, '<');
+  }
+
+  // the sets of the day follow the times chosen on the graph
+  function curveRefresh() {
+    var key = CURVE.at.join();
+    DAY.sets.forEach(function (s) {
+      if (!s.curves || s.curveAt === key) return;
+      s.extra = curveExtra(s.curves, s.load); s.curveAt = key;
+      var L = s.curves.filter(function (r) { return r.no != null; }); if (!s.summary || !L.length) return;
+      s.summary = s.summary.split('\n').map(function (x) { var m = /^Beep (\d+): /.exec(x), r = m && L.filter(function (q) { return q.no === +m[1]; })[0]; return r ? curveLine(r, s.load) : x; }).join('\n');
+    });
+  }
+
+  function curveSetAt(at) {
+    CURVE.at = at.slice().sort(function (a, b) { return a - b; });
+    dirStore('readwrite', CURVE.at, 'curveAt'); renderDay(); dayStore(); if (DS) renderAnalysis();
+  }
+
+  function curveRestore() { return dirStore('readonly', null, 'curveAt').then(function (v) { if (v && v.length !== undefined && v.length <= CURVE.MAX) { CURVE.at = v; renderDay(); if (DS) renderAnalysis(); } }); }
+
+  /* A tap on the graph at s seconds; near = 10 px in seconds. On a line: it goes. Elsewhere: a new
+     line, or, with three there already, the nearest one moves. Times are rounded to 10 ms. */
+  function curveTap(s, near) {
+    var at = CURVE.at.slice(), i = -1; at.forEach(function (x, k) { if (i < 0 || Math.abs(x - s) < Math.abs(at[i] - s)) i = k; });
+    if (i >= 0 && Math.abs(at[i] - s) <= near) at.splice(i, 1);
+    else { s = Math.max(0.01, Math.round(s * 100) / 100); if (at.length < CURVE.MAX) at.push(s); else at[i] = s; }
+    curveSetAt(at);
+  }
+
+  // a table cell
+  function curveCell(x, load) { return '<td>' + curveSay(x, load).replace(/ (N|×)$/, '') + '</td>'; }
 
   function curveMs(lo) { return lo == null || lo < 0 ? '–' : String(ms(lo)); }
 
@@ -3101,7 +3162,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     G.sort(function (a, b) { return (a.load || 0) - (b.load || 0); });
     G.forEach(function (g, i) {
       g.col = 'var(--' + CURVECOLS[i % CURVECOLS.length] + ')'; g.dash = i >= CURVECOLS.length ? '5 3' : '';
-      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = curveNums(g.reps); g.lift = curveLift(g.reps);
+      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = curveNums(g.reps); g.lift = curveLift(g.reps); g.top = curveMid(g.reps.map(curveTopT));
     });
     return G;
   }
@@ -3112,9 +3173,9 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     if (N && !unit && G.length > 1) { G = G.filter(function (g) { return g.load; }); unit = true; }
     var val = function (g, r, k) { return Math.max(0, N ? w(g) * r.a[k] : r.v[k]); };
     G.forEach(function (g) { if (N) y1 = Math.max(y1, w(g)); g.reps.forEach(function (r) { if (r.lo == null) return; if (r.end > x1) x1 = r.end; for (var k = r.i; k < r.a.length; k++) y1 = Math.max(y1, val(g, r, k)); }); });
-    y1 = y1 * 1.06 || 1;
+    y1 = y1 * 1.06 || 1; x1 += 0.03; CURVE.at.forEach(function (s) { if (s > x1) x1 = s; });
     var X = function (s) { return L + s / x1 * (W - L - Rr); }, Y = function (y) { return T + (1 - y / y1) * (H - T - Bm); };
-    var h = '<svg class="dchart curvegraph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from the beep, one line per push, one colour per weight">';
+    var h = '<svg class="dchart curvegraph" viewBox="0 0 ' + W + ' ' + H + '" data-x="' + [W, L, W - Rr, x1].join() + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from the beep, one line per push, one colour per weight">';
     h += '<text x="' + L + '" y="11" style="fill:var(--muted);font-size:11px">' + (N ? unit ? 'Force on the bar, N' : 'Force on the bar, × its weight' : 'Velocity, m/s') + '</text>';
     var ys = niceStep(y1 / 5), xs = niceStep(x1 / 5), v;
     for (v = 0; v <= y1; v += ys) h += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" style="stroke:var(--grid)"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--muted);font-size:11px">' + (N && unit ? Math.round(v) : v.toFixed(ys < 0.1 ? 2 : 1)) + '</text>';
@@ -3140,10 +3201,11 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   function curveGraph(G) {
     var h = '<div class="curvehead"><div class="seg" role="group" aria-label="What the curves show">' + [['F', 'Force'], ['V', 'Velocity']].map(function (x) { return '<button type="button" data-curve="' + x[0] + '" aria-pressed="' + (CURVE.show === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
     h += '<div class="curvekey">' + G.map(function (g) { return '<span><i style="background:' + g.col + '"></i>' + esc(g.name) + '</span>'; }).join('') + '</div></div>';
-    return h + curveSvg(G, CURVE.show);
+    var own = CURVE.at.join() !== CURVE.FIRST.join();
+    return h + curveSvg(G, CURVE.show) + '<p class="empty curvehint">Tap the graph to choose up to three times to compare. With three set, the nearest one moves; a tap on a line removes it.' + (own ? ' <button type="button" class="small" data-curve="reset">Back to 300, 500, 700 ms</button>' : '') + '</p>';
   }
 
-  function curveHead(first) { return '<table class="tbl"><thead><tr><th>' + first + '</th><th>Lift, ms</th>' + CURVE.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms</th>'; }).join('') + '<th>Peak</th></tr></thead><tbody>'; }
+  function curveHead(first, unit) { return '<table class="tbl curvetbl"><thead><tr><th>' + first + '</th><th>Lift<br><small>ms</small></th>' + CURVE.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms<br><small>' + unit + '</small></th>'; }).join('') + '<th>Peak<br><small>' + unit + '</small></th><th>Time to<br>peak <small>ms</small></th></tr></thead><tbody>'; }
 
   // below the table of the day: all force curve tests of one athlete, one colour per weight
   function dayCurves(who) {
@@ -3152,19 +3214,19 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var nm = has(who) ? who : sh && has(sh.who) ? sh.who : S[S.length - 1].who;
     S = S.filter(function (s) { return s.who.toLowerCase() === nm.toLowerCase(); });
     var G = curveGroups(S), W = G.filter(function (g) { return g.load; });
-    var h = '<h3 class="curvetitle">Squat, force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight');
-    G.forEach(function (g) { h += '<tr><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '</tr>'; });
-    // the highest over the weights, bars that are slowing down left out; where no bar had lifted, the lightest weight is the bound
+    var h = '<h3 class="curvetitle">Squat, force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight', W.length ? 'N' : '×');
+    G.forEach(function (g) { h += '<tr><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(g.top) + '</td></tr>'; });
+    // the highest over the weights, where no bar had lifted, the lightest weight is the bound
     if (W.length > 1) {
       var top = CURVE.at.concat([0]).map(function (s, i) {
-        var v = W.filter(function (g) { return g.num[i] != null && g.num[i] >= 1; }).map(function (g) { return g.num[i] * g.load; }), b = W.filter(function (g) { return g.num[i] === -1; });
+        var v = W.filter(function (g) { return g.num[i] != null && g.num[i] >= 0; }).map(function (g) { return g.num[i] * g.load; }), b = W.filter(function (g) { return g.num[i] === -1; });
         return v.length ? { v: Math.max.apply(null, v) } : b.length ? { v: b[0].load, below: true } : null;
       }), pk = top[top.length - 1];
-      var line = function (name, f) { return '<tr class="curvesum"><td>' + name + '</td><td></td>' + top.map(function (x) { return '<td>' + (x && !(x.below && pk && !pk.below && x.v >= pk.v) ? (x.below ? '&lt; ' : '') + f(x.v) : '–') + '</td>'; }).join('') + '</tr>'; };
+      var line = function (name, f) { return '<tr class="curvesum"><td>' + name + '</td><td></td>' + top.map(function (x) { return '<td>' + (x && !(x.below && pk && !pk.below && x.v >= pk.v) ? (x.below ? '&lt; ' : '') + f(x.v) : '–') + '</td>'; }).join('') + '<td></td></tr>'; };
       h += line('Highest', function (v) { return String(Math.round(v * 9.80665)); });
       if (pk && !pk.below) h += line('% of peak', function (v) { return Math.round(v / pk.v * 100) + '%'; });
     }
-    return h + '</tbody></table><p class="empty">“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' at each time after the beep, and its peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms. Grey means that the bar was already slowing down near the top, which says nothing about strength; a dash, that it had reached the top. “Highest” takes the best weight at each time, without the grey ones.</p>';
+    return h + '</tbody></table><p class="empty">“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' at each time after the beep, its peak, and the time from the beep to that peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms. A curve ends where the push ends: from there the bar only slows down, and the table has a dash. Where the force stays flat near its top, the time to peak is uncertain. “Highest” takes the best weight at each time.</p>';
   }
 
   // the analysis of one recording
@@ -3176,10 +3238,11 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     h += '<div class="stats">' + stat(R.length, '', R.length === 1 ? 'push' : 'pushes');
     if (G[0].lift >= 0) h += stat(ms(G[0].lift), 'ms', 'beep to lift');
     CURVE.at.concat([0]).forEach(function (s, i) { var m = /^(.*) (N|×)$/.exec(curveSay(num[i], B.load)); h += stat(m ? m[1] : '–', m ? m[2] : '', i < CURVE.at.length ? 'force at ' + Math.round(s * 1000) + ' ms' : 'peak force'); });
-    h += '</div>' + curveGraph(G) + curveHead('Push') + R.map(function (r) {
-      return '<tr><td>' + r.no + '</td><td>' + curveMs(r.lo) + '</td>' + CURVE.at.map(function (s) { return curveCell(curveAt(r, s), B.load); }).join('') + curveCell(curveTop(r), B.load) + '</tr>';
+    if (G[0].top >= 0) h += stat(ms(G[0].top), 'ms', 'beep to peak');
+    h += '</div>' + curveGraph(G) + curveHead('Push', B.load ? 'N' : '×') + R.map(function (r) {
+      return '<tr><td>' + r.no + '</td><td>' + curveMs(r.lo) + '</td>' + CURVE.at.map(function (s) { return curveCell(curveAt(r, s), B.load); }).join('') + curveCell(curveTop(r), B.load) + '<td>' + curveMs(curveTopT(r)) + '</td></tr>';
     }).join('') + '</tbody></table>' + left;
-    var pm = R.map(function (r) { return r.pm; }).filter(function (x) { return x != null; }), notes = ['Force on the bar, at times after the beep; the large numbers are the median push. “&lt;” means that the bar had not lifted by then, so the push was below its weight. Grey: the bar was already slowing down near the top. Times include the reaction.'];
+    var pm = R.map(function (r) { return r.pm; }).filter(function (x) { return x != null; }), notes = ['Force on the bar, at times after the beep; the large numbers are the median push. “&lt;” means that the bar had not lifted by then, so the push was below its weight. A dash: the push was over by then. Times include the reaction.'];
     if (pm.length === R.length) notes.push('The beep is placed to ± ' + Math.max(1, ms(Math.max.apply(null, pm))) + ' ms; where the curve is steep, that moves the force too.');
     else notes.push('The delay of the link was not measured' + (pm.length ? ' for every beep' : '') + ', so the times hold an unknown delay.');
     if (!B.load) notes.push('Type the load for force in newtons and for a curve of its own colour in Today.');
@@ -3189,7 +3252,15 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   $('curveBtn').addEventListener('click', function () { AN.curve = !AN.curve; changed(); });
 
   document.addEventListener('click', function (ev) {
-    var b = ev.target && ev.target.closest ? ev.target.closest('[data-curve]') : null; if (!b) return;
+    var q = ev.target && ev.target.closest ? ev.target : null; if (!q) return;
+    var g = q.closest('.curvegraph'), b = q.closest('[data-curve]');
+    if (g) {
+      var x = g.getAttribute('data-x').split(',').map(Number), r = g.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * x[0], k = x[3] / (x[2] - x[1]);
+      if (px >= x[1] - 5 && px <= x[2] + 5) curveTap(Math.min(x[3], (px - x[1]) * k), 10 * k * x[0] / r.width);
+      return;
+    }
+    if (!b) return;
+    if (b.getAttribute('data-curve') === 'reset') { curveSetAt(CURVE.FIRST); return; }
     CURVE.show = b.getAttribute('data-curve'); renderDay(); if (DS) renderAnalysis();
   });
 
@@ -3604,7 +3675,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       BB.reps.forEach(function (r, i) {
         var x = (BB.lift === 'lpss' ? 'Push ' : 'Rep ') + (i + 1) + ': ';
         if (BB.lift === 'lpss') { L.push(x + 'push ' + ms(r.push) + ' ms, to peak ' + ms(r.tpk) + ' ms, release ' + r.v.toFixed(2) + ' m/s' + (r.air != null ? ', air ' + ms(r.air) + ' ms' : '') + (BB.load ? ', peak force ' + Math.round(r.Fpk) + ' N, mean ' + Math.round(r.Fmean) + ' N, impulse ' + r.Imp.toFixed(0) + ' N·s' : ', peak force ' + r.fpk.toFixed(2) + ' sled weights')); return; }
-        if (BB.curve) { L.push(x.replace('Rep ', 'Beep ').replace(/\d+/, r.no) + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat(CURVE.at.map(function (s) { return curveSay(curveAt(r, s), BB.load) + ' at ' + Math.round(s * 1000) + ' ms'; }), ['peak ' + curveSay(curveTop(r), BB.load)]).join(', ').replace(/&lt;/g, '<')); return; }
+        if (BB.curve) { L.push(curveLine(r, BB.load)); return; }
         if (BB.lift === 'jump') x += 'take-off ' + r.vto.toFixed(2) + ' m/s, flight ' + (r.flight != null ? ms(r.flight) + ' ms' : 'not found') + ', height ' + (r.hF != null ? (r.hF * 100).toFixed(1) + ' cm from flight time / ' : '') + (r.hV * 100).toFixed(1) + ' cm from take-off velocity' + (r.hDiff ? ' (heights disagree)' : '') + ', depth ' + (r.depth * 100).toFixed(0) + ' cm, descent ' + r.down.toFixed(2) + ' s, push ' + r.time.toFixed(2) + ' s, mean ' + r.mean.toFixed(2) + ' m/s, propulsive ' + r.prop.toFixed(2) + ', peak ' + r.peak.toFixed(2) + ' m/s';
         else if (BB.lift === 'snatch') x += 'peak ' + r.peak.toFixed(2) + ' m/s, peak height ' + (r.height * 100).toFixed(0) + ' cm' + (r.caught ? ', drop ' + (r.drop * 100).toFixed(0) + ' cm, catch ' + (r.catchH * 100).toFixed(0) + ' cm, finish ' + (r.finishH * 100).toFixed(0) + ' cm, recovery ' + r.recMean.toFixed(2) + ' m/s' : ', no catch found');
         else {
@@ -4118,7 +4189,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       '<p>“Beep”, while recording, sounds a start signal as you touch it and marks it in the recording: a vertical black line in every trace, and a “Beep” column in the saved file. With a marker placed after a beep, its time from the beep is shown. The page asks the sensor a few questions right after each beep and times the answers; that brackets the delay of the link, and the ± next to the time is half of that bracket. If the sensor does not answer, the page says that the link delay was not measured, and the link’s smallest delay stays in the time. The delay of the phone’s own sound is taken from what the browser reports and is not checked, and the time includes the athlete’s reaction, so compare trials recorded with the same phone. Keep the phone’s own loudspeaker on, since Bluetooth headphones or speakers play the sound late.</p>' +
       '<p>Velocity and Displacement are shown along three fixed directions of the outside world: Up, and two horizontal ones. With “Axes: motion”, Forward is the horizontal direction in which the sensor moved most, and Side is across it (positive to the left); with “Axes: sensor”, Forward is where the sensor’s X axis pointed at the start of the window. Without a compass in the sensor, the horizontal directions slowly drift over long recordings. The 3D path draws the displacement with the velocity as an arrow, at the selected marker or, with Play, moving through the window; drag sideways to turn it. Every panel has a Hide button, and the page remembers which panels you hid.</p>' +
       '<p>Velocity: the page rebuilds the sensor’s orientation from the gyroscope, turns acceleration into the ground frame, removes gravity, and sums from the start of the window, where velocity is taken as zero. Wherever the sensor stands still (steady 1 g and hardly any rotation for a quarter of a second), velocity is reset to zero. With “Level ground” on, vertical velocity is also set to zero at the top of every flight and height to zero at every landing, which removes vertical drift in hops and running. Horizontal speed has no such reference while you move, because a steady lean and a steady acceleration look the same to the sensor: while you sprint, the “up” the page keeps from the gyroscope tips over, mostly within the hardest second or two of the run (10 to 25 degrees on real sprints), and each degree leaks gravity into the horizontal speed. So, for running and jumps, the page reads how far “up” has tipped at every still moment (there the sensor shows gravity again) and spreads that tilt back over the motion between two still moments before summing. On a simulated sprint with a known speed, whose gyroscope drifts as much as the real one was found to, the peak speed read 38% low without this step and 11% low with it. What is still left of the speed at the closing still moment is then taken off in the shape the tilt builds up, little at first and most where the run is hardest, not evenly in time; and while you move the page no longer lets the acceleration pull “up” towards it, which had made a runner who speeds up read slow. It works only between two still moments: stand still for a second before the run and again before stopping the recording. For a run, “End at rest” is on by itself when the recording starts from a still moment and ends quietly (walking slowly counts); it stays off when the recording stops in the middle of the run. A run that does not end in a still moment is summed from its start only, and its speeds and distances are not to be trusted after the first few seconds. Speed in the middle of a real run has not been checked against a measured one. Under the velocity table the page gives its own check: how far from zero the sum came out at a still moment before the last correction; expect errors of that order in between. “Up” is vertical; “Horizontal” is speed along the ground in any direction. Displacement is that velocity summed once more: “Up” is height above the starting point, “Horizontal” is distance from it along the ground. Both drift, displacement fastest, so trust them over a second or two, not over a whole run.</p>' +
-      '<p>Lifting mode is for a sensor fixed to a barbell. “Squat” counts each descent followed by a rise, and suits any lift that goes down first; “Jump squat” counts each countermovement and push that ends in a flight, and gives take-off velocity, flight time and jump height two ways (from the flight time and from the take-off velocity), with the bar held tight on the shoulders; “Snatch” follows the bar from the floor through the pull, the catch and the stand; “LPSS” (leg press, push and release) is for a sensor on the pad of a leg press that is pushed off and let fly, and draws the force profile of each push, but it does not measure a normal leg press where the feet stay on the pad; Its switch “Force curve test” is for a squat that starts from pins, without the descent: press “Beep” while recording, the athlete pushes at the sound, and the page gives the time from the beep to the lift, the force on the bar 300, 500 and 700 ms after the beep and at its peak, or “less than the weight” while the bar has not lifted; sets with different weights are laid over each other in Today; “Any lift” counts every upward movement. For the rise it reports mean velocity (range divided by time), mean propulsive velocity (up to the point where the bar slows faster than gravity alone would slow it), peak velocity, and velocity loss across the set. With the load entered, force is load × (acceleration + g) and power is force × velocity; the power profile of each rep is drawn against time, so you can see when in the rise the power is applied.</p>' +
+      '<p>Lifting mode is for a sensor fixed to a barbell. “Squat” counts each descent followed by a rise, and suits any lift that goes down first; “Jump squat” counts each countermovement and push that ends in a flight, and gives take-off velocity, flight time and jump height two ways (from the flight time and from the take-off velocity), with the bar held tight on the shoulders; “Snatch” follows the bar from the floor through the pull, the catch and the stand; “LPSS” (leg press, push and release) is for a sensor on the pad of a leg press that is pushed off and let fly, and draws the force profile of each push, but it does not measure a normal leg press where the feet stay on the pad; Its switch “Force curve test” is for a squat that starts from pins, without the descent: press “Beep” while recording, the athlete pushes at the sound, and the page gives the time from the beep to the lift, the force on the bar at up to three times after the beep, chosen by tapping the graph, and its peak, or “less than the weight” while the bar has not lifted; sets with different weights are laid over each other in Today; “Any lift” counts every upward movement. For the rise it reports mean velocity (range divided by time), mean propulsive velocity (up to the point where the bar slows faster than gravity alone would slow it), peak velocity, and velocity loss across the set. With the load entered, force is load × (acceleration + g) and power is force × velocity; the power profile of each rep is drawn against time, so you can see when in the rise the power is applied.</p>' +
       '<p>The sensor can also go on a plate. A plate spins on the sleeve, and a sensor on its face then swings round the bar axis, which would be summed as bar motion. Spin that plate by hand for two or three turns while the bar rests, before the set: the page measures the sensor’s distance from the axis from that spin and takes the plate’s turning out of every sample, so the velocities are those of the bar axis.</p>' +
       '<p>For running with the sensor on the lower back, contact can be read three ways. “Original” (the default) is this page’s own free-fall rule on vertical acceleration. “Linear formula” corrects it with the stride time: contact = −15 ms + 0.367 × original contact + 0.203 × stride time, fitted on published photocell data; on runners left out of the fit, 76% of steps were within 20 ms, against 46% for the original rule, but it shrinks differences between athletes and is less certain outside 15 to 25 km/h. “Benson 2019” is a published method (Sensors 19, 1483) that uses the fore-aft acceleration. Tested on published photocell data at 15 to 25 km/h, resampled to this sensor’s limits, Benson’s read contact about 14 ms long at the median with 59% of steps within 20 ms, and the free-fall rule about 9 ms short with 42% within 20 ms (both feet: 44%). Benson’s paired fewer of the steps (81% against 92%), it is meant for steady running, not for the first and last steps of a run, and its vertical peaks are taken at least 0.20 s apart (0.25 s in the published method) so that sprint steps are not merged.</p>' +
       '<p>“Trial length” (Steps, lower back or ankle; also the “m” field in Today) is the distance of a sprint in metres. With it, the steps, rates, contact and flight of the analysis, of the summary and of the set in Today are those of the trial only: the steps that land before the sensor has travelled that far from the last still moment before the run. The steps after it, the slowdown, stay in the table in grey and are left out of every number. The time to that distance, from the first movement, is shown with them and kept with the set in Today (and in the day’s table file), so sets over the same distance can be compared. It needs a still moment before the run in the recording. “Distance to the stop” (lower back) is the measured distance from the start to where the runner stands still again. One sensor on the trunk cannot tell a lean from an acceleration, so its speed in mid-run can be off by 1 to 3 m/s; with this distance all speeds of the run are multiplied by one factor so that the distance agrees. Two metres more or less on an 80 m run change the top speed by about 0.3 m/s. It needs the runner to stand still before and after in the recording. “Time at a mark” is a second measurement of the same kind: a marked distance and the time to it from the first movement (a gate, a video, a stopwatch). It fixes how far the runner was at that moment; together with the distance to the stop it also settles whether the metres belong early or late in the run. Whatever you change here while a set of Today is on screen is taken over by that set at once. With a sled load in kilograms typed as well, the set is kept as a sled trial and compared with sled trials only. For the lower back the speed is summed along the direction the pelvis points, which the page follows through the run, and the soft first steps of a start are counted even when they land well under the threshold. The distance is summed from the acceleration and has not yet been checked against a measured distance, so the cut can be off by two or three steps and the time by a few tenths of a second; it is more reliable when the recording also ends with a still moment. Leave the field empty to count every step.</p>' +
@@ -4692,12 +4763,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
         add('peak speed in the push', mn(R.map(function (r) { return r.vmax; })), 'm/s', 2);
         if (B.load) { add('peak force', mn(R.map(function (r) { return r.Fpk; })), 'N', 0); add('peak power', mn(R.map(function (r) { return r.Ppk; })), 'W', 0); }
       } else if (B.curve) {
-        var lift = curveLift(R); if (lift >= 0) add('beep to lift', lift * 1000, 'ms', 0, true);
-        curveNums(R).slice(0, -1).forEach(function (x, i) {
-          if (x == null) return;
-          add('force at ' + Math.round(CURVE.at[i] * 1000) + ' ms', Math.abs(x) * (B.load ? B.load * 9.80665 : 1), B.load ? 'N' : '×', B.load ? 0 : 2);
-          if (x < 0) E[E.length - 1].below = true;
-        });
+        E = curveExtra(R, B.load);
       } else if (B.lift === 'snatch') {
         add('peak height', mn(R.map(function (r) { return r.height * 100; })), 'cm', 0);
         add('drop under the bar', mn(R.map(function (r) { return r.caught ? r.drop * 100 : null; })), 'cm', 0);
@@ -4871,6 +4937,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   function dayWhat(s) { return s.kind.replace(/^(Force curve test).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
 
   function renderDay() {
+    curveRefresh();
     var who = $('whoName').value.trim(), names = [], seen = {}, has = DAY.sets.length > 0;
     DAY.sets.forEach(function (s) { var k = s.who.toLowerCase(); if (!seen[k]) { seen[k] = true; names.push(s.who); } });
     $('dayDate').textContent = has ? dayDate(DAY.date) + ', ' + DAY.sets.length + (DAY.sets.length === 1 ? ' set' : ' sets') : '';
@@ -5237,7 +5304,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   $('markTime').addEventListener('input', function () { if (DS) changed(); });
   $('trialLen').addEventListener('input', function () { $('dayTrial').value = $('trialLen').value; if (DS) changed(); });
 
-  dayRestore(); rosterRestore();
+  dayRestore(); rosterRestore(); curveRestore();
   $('saveBtn').addEventListener('click', saveRec);
   $('shareFileBtn').addEventListener('click', shareRec);
   $('dirBtn').addEventListener('click', pickDir);

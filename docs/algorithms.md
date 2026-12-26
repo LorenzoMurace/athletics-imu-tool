@@ -528,8 +528,8 @@ force.
 A switch of Squat. The squat starts from pins, without a descent (a concentric-only squat,
 as in Suchomel et al. 2018, Sports): the
 resting bar is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
-time from the beep to lift-off, the force on the bar 300, 500 and 700 ms after the beep (`CURVE.at`),
-and the peak force. While the bar lies on the pins the sensor registers nothing, so the push is only
+time from the beep to lift-off, the force on the bar at up to three times after the beep (`CURVE.at`;
+300, 500 and 700 ms until changed), the peak force and the time from the beep to it. While the bar lies on the pins the sensor registers nothing, so the push is only
 known to be below the bar's weight (“< weight”). After lift-off, force = load × g × (vertical
 acceleration / gravity).
 
@@ -537,20 +537,26 @@ acceleration / gravity).
   if the SD there is above 0.05 g, if less than 0.3 s was recorded before the beep, or if Bluetooth
   dropped out.
 - **Velocity** is summed from the beep, starting at zero. **Push** = the first rise that reaches
-  0.1 m/s, 5 cm and 0.05 g within 3 s and before the next beep; it ends at the top of the rise.
+  0.1 m/s, 5 cm and 0.05 g within 3 s and before the next beep; the bar stops at the top of the rise.
+- **Choosing the times** (`curveTap`): a tap on the graph adds a time, rounded to 10 ms; with three set
+  the nearest one moves; a tap within 10 px of a line removes it. The choice is kept on the device, and
+  the tables, the comparison panel and the summaries of all sets follow it (`curveRefresh`).
+- **End of the push**: the last velocity peak that stands out by 0.05 m/s on both sides, where the force
+  falls back to the weight. A dip at a sticking point is therefore kept inside the curve. What follows,
+  the bar slowing down to the top, is neither drawn nor read: a dash in the tables.
 - **Lift-off**: the line through the 40 Hz low-passed acceleration at hi = 0.2 g (half the peak if
   less) and hi/4 (at least 3 × the noise), extended back to zero. Lift-off less than 50 ms after the
   beep is a false start and is left out.
 - **Not lifted**: no such rise, none above 1 cm, and at least 0.6 s recorded after the beep. The
   result is “< weight” at every time and for the peak. Rises of 1–5 cm are left out and listed.
-- **Medians** over pushes: “< weight” ranks below every number, and is the result when it falls in
-  the middle.
-- **Slowing down**: after lift-off, a force below the weight means that the bar is decelerating near
-  the top. It is shown in grey and does not describe strength.
+- **Medians** over pushes: “< weight” ranks below every number and a push already over above; either is
+  the result when it falls in the middle.
+- **Time to peak** is the time of the highest single sample, so it is uncertain where the force stays flat
+  near its top.
 - **Today**: the value of a set is its peak force, compared only between sets at the same weight.
   Below the table, one athlete's pushes are superimposed from the beep, one colour per weight, with
   a dotted level while the bar is on the pins and a dot at each median force. “Highest” is the best
-  weight at each time without the grey values; where no bar had lifted, the lightest unlifted
+  weight at each time; where no bar had lifted, the lightest unlifted
   weight is the upper bound.
 
 Times include the reaction, about 200 ms, which is why the first force is read at 300 ms. An error in

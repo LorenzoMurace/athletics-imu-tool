@@ -55,6 +55,10 @@ def make(mass):
     if not truth: print(mass, 'kg: never lifts'); return
     at = lambda s: [round(mass*(acc[int(round((b + s)*F))] + G)) if s >= x else '<%d' % round(mass*G) for b, x in zip(beeps, truth)]
     print(mass, 'kg: force at 300 ms', at(0.3), 'at 500 ms', at(0.5), 'at 700 ms', at(0.7), 'N')
+    # the push ends where the force falls back to the weight; its peak is the highest force before that
+    end = [x + next(k for k in range(int(0.1*F), F) if acc[int(round((b + x)*F)) + k] < 0)/F for b, x in zip(beeps, truth)]
+    pk = [x + int(np.argmax(acc[int(round((b + x)*F)):int(round((b + e)*F))]))/F for b, x, e in zip(beeps, truth, end)]
+    print(mass, 'kg: end of the push (ms)', [round(x*1000) for x in end], 'peak at (ms)', [round(x*1000) for x in pk])
     print(mass, 'kg: lift-off after the beep (ms)', [round(x*1000, 1) for x in truth], 'push to lift-off %.1f ms' % (tl*1000), 'peak force %.0f N' % (mass*(max(acc) + G)), 'peak velocity %.3f m/s' % v.max())
 
 for m in (20, 60, 100, 160): make(m)

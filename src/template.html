@@ -178,7 +178,9 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .curvehead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
 .curvekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
 .curvekey i, .curvedot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
-.tbl td.slow { color: var(--muted); }
+.curvegraph { cursor: pointer; touch-action: manipulation; }
+.empty.curvehint { margin-top: 0; }
+.curvetbl th { vertical-align: bottom; line-height: 1.2; }
 .tbl tr.curvesum td { font-weight: 600; }
 .dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
@@ -313,7 +315,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
         <button type="button" data-lift="lpss" aria-pressed="false" aria-label="Leg press, push and release">LPSS</button>
         <button type="button" data-lift="up" aria-pressed="false">Any lift</button>
       </div>
-      <div class="seg" id="curveBox" style="display:none"><button type="button" id="curveBtn" aria-pressed="false" title="A squat from pins, pushed at a beep: force at 300, 500 and 700 ms and peak">Force curve test</button></div>
+      <div class="seg" id="curveBox" style="display:none"><button type="button" id="curveBtn" aria-pressed="false" title="A squat from pins, pushed at a beep: force at chosen times and peak">Force curve test</button></div>
       <div class="thr" id="lvlBox" role="group" aria-label="Contact level above the flight floor">
         <span>Level</span>
         <button type="button" id="lvlDown" aria-label="Lower the contact level">−</button>
