@@ -17,7 +17,7 @@ import re
 import sys
 
 MODULES = ["util", "state", "plot", "controls", "steps", "jumps", "orientation", "velocity",
-           "lifts", "legpress", "analysis", "view3d", "files", "live", "day", "main"]
+           "lifts", "legpress", "push", "analysis", "view3d", "files", "beep", "live", "day", "main"]
 
 root = pathlib.Path(__file__).parent
 argv = sys.argv[1:]

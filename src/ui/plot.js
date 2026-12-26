@@ -208,6 +208,7 @@
       ctx.globalAlpha = 1;
     }
 
+    drawBeeps(ctx, X, W, padT, ph, true);
     // play head of the 3D view
     if (V3.t != null && VEL.p3) { var xp = X(V3.t); if (xp >= 0 && xp <= W) { ctx.strokeStyle = TH.mark; ctx.globalAlpha = 0.7; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(xp, padT); ctx.lineTo(xp, padT + ph); ctx.stroke(); ctx.globalAlpha = 1; } }
     // markers
@@ -269,6 +270,7 @@
       ctx.lineTo(x + 0.5, Math.max(b, a + 0.75));
     }
     ctx.stroke();
+    drawBeeps(ctx, function (b) { return b / f * W; }, W, 0, H, false);
     ['A', 'B'].forEach(function (key) {
       if (marks[key] == null) return;
       var mxp = Math.round(DS.t[marks[key]] / f * W) + 0.5;

@@ -170,6 +170,7 @@
     var load = parseFloat($('barLoad').value); if (!(load > 0)) load = null;
     var lift = AN.lift, ups = [], out = { reps: reps, load: load, lift: lift, still: VEL.info ? VEL.info.still : 0, skipped: 0, depthThr: null };
     if (lift === 'lpss') return legPress(VEL.barWin, load, out);
+    if (lift === 'push') return pinPush(B, load, out);
     // every upward phase of the bar
     while (k < n) {
       if (!(v[k] > 0.03)) { k++; continue; }

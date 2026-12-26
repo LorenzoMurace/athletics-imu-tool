@@ -27,6 +27,11 @@
       var B = res.bar, R = B.reps;
       if (B.lift === 'lpss') M = { kind: 'LPSS release speed', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.v; }), power: B.load ? R.map(function (r) { return r.Ppk; }) : null };
       else if (B.lift === 'snatch') M = { kind: 'Snatch peak velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.peak; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
+      // each weight is a kind of its own, compared only with itself; a weight that never left the pins counts as "less than the weight"
+      else if (B.lift === 'push') {
+        var W = B.load ? B.load * 9.80665 : 1, up = R.filter(function (r) { return r.lo != null; });
+        M = { kind: 'Pin push ' + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: pushCurves(R), count: R.length };
+      }
       else M = { kind: (B.lift === 'jump' ? 'Jump squat' : B.lift === 'squat' ? 'Squat' : 'Lift') + ' mean velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.mean; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       M.load = B.load || null;
     } else if (AN.mode === 'steps') {
@@ -40,7 +45,7 @@
     M.trialTime = M.trial ? res.trial.time : null;
     // load and distance both typed for a run: a sled trial, its own kind, compared with sled trials only
     var sl = sledNow(); if (sl) { M.sled = true; M.load = sl.load; M.trial = sl.dist; M.kind += ', sled'; }
-    var st = stats(M.values); M.n = M.values.length; M.mean = st.mean; M.best = M.lower ? st.min : st.max;
+    var st = stats(M.values); M.n = M.count || M.values.length; M.mean = st.mean; M.best = M.lower ? st.min : st.max;
     M.extra = dayExtra(res);
     return M;
   }
@@ -55,6 +60,13 @@
         add('push time', mn(R.map(function (r) { return r.push * 1000; })), 'ms', 0, true);
         add('peak speed in the push', mn(R.map(function (r) { return r.vmax; })), 'm/s', 2);
         if (B.load) { add('peak force', mn(R.map(function (r) { return r.Fpk; })), 'N', 0); add('peak power', mn(R.map(function (r) { return r.Ppk; })), 'W', 0); }
+      } else if (B.lift === 'push') {
+        var lift = pushLift(R); if (lift >= 0) add('beep to lift', lift * 1000, 'ms', 0, true);
+        pushNums(R).slice(0, -1).forEach(function (x, i) {
+          if (x == null) return;
+          add('force at ' + Math.round(PUSH.at[i] * 1000) + ' ms', Math.abs(x) * (B.load ? B.load * 9.80665 : 1), B.load ? 'N' : '×', B.load ? 0 : 2);
+          if (x < 0) E[E.length - 1].below = true;
+        });
       } else if (B.lift === 'snatch') {
         add('peak height', mn(R.map(function (r) { return r.height * 100; })), 'cm', 0);
         add('drop under the bar', mn(R.map(function (r) { return r.caught ? r.drop * 100 : null; })), 'cm', 0);
@@ -117,7 +129,7 @@
   function dayUpdateSet(set, auto) {
     var M = dayMetric(); if (!M) { if (!auto) toast('Nothing to count in this recording with the current setting.'); return false; }
     set.mode = AN.mode; set.place = AN.place; set.lift = AN.lift; set.method = AN.method; set.load = M.load || null; set.trial = M.trial || null; set.trialTime = M.trialTime || null; set.sled = !!M.sled;
-    set.kind = M.kind; set.unit = M.unit; set.dec = M.dec; set.lower = !!M.lower; set.values = M.values; set.power = M.power || null; set.best = M.best; set.mean = M.mean; set.count = M.n; set.extra = M.extra || [];
+    set.kind = M.kind; set.unit = M.unit; set.dec = M.dec; set.lower = !!M.lower; set.values = M.values; set.power = M.power || null; set.best = M.best; set.mean = M.mean; set.count = M.n; set.extra = M.extra || []; set.curves = M.curves || null; set.below = !!M.below;
     set.summary = summaryText(); set.sig = daySig(); set.saved = null;
     dayStore(); renderDay();
     clearTimeout(dayUpdateSet.timer); dayUpdateSet.timer = setTimeout(function () { dayAutoSave(set.who); }, 800);
@@ -154,7 +166,7 @@
     var when = DS.startMs === DS.startMs ? localMs(DS.startMs, DS.naiveTime) : Date.now(), n = DAY.sets.filter(function (s) { return s.who.toLowerCase() === who.toLowerCase(); }).length + 1;
     var fromFile = FILE && FILE !== 'Live recording', set = {
       id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), who: who, n: n, when: when, mode: AN.mode, place: AN.place, lift: AN.lift, method: AN.method,
-      load: M.load || null, trial: M.trial || null, trialTime: M.trialTime || null, sled: !!M.sled, sig: daySig(), kind: M.kind, unit: M.unit, dec: M.dec, lower: !!M.lower, values: M.values, power: M.power || null, best: M.best, mean: M.mean, count: M.n, extra: M.extra || [],
+      load: M.load || null, trial: M.trial || null, trialTime: M.trialTime || null, sled: !!M.sled, sig: daySig(), kind: M.kind, unit: M.unit, dec: M.dec, lower: !!M.lower, values: M.values, power: M.power || null, best: M.best, mean: M.mean, count: M.n, extra: M.extra || [], curves: M.curves || null, below: !!M.below,
       summary: summaryText(), file: fromFile ? FILE : dayFileName(who, n, when, M.load, M.trial), saved: fromFile ? FILE : null, dev: SHOWN };
     if (!DAY.sets.length) DAY.date = dayToday();
     DAY.sets.push(set); if (M.load) DAY.loads[who] = M.load; rosterAdd(who);
@@ -217,12 +229,15 @@
     return { prev: prev, dBest: prev ? set.best - prev.best : null, dMean: prev ? set.mean - prev.mean : null, beaten: !!(best && better(best.best, set.best, set.lower)) };
   }
 
+  // a value of a set, with "<" where a bar on pins never lifted
+  function dayVal(s, x) { return (s.below ? '< ' : '') + dayNum(x, s.dec); }
+
   function dayNum(x, dec, sign) { var s = x.toFixed(dec); if (sign && x > 0) s = '+' + s; return minus(s); }
 
   // what one value of a set is called: a step when running, a rep otherwise
   function dayReps(s) { return s.mode === 'steps' && s.place !== 'thigh' ? (s.place === 'leg' ? 'strides' : 'steps') : 'reps'; }
 
-  function dayWhat(s) { return s.kind.replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
+  function dayWhat(s) { return s.kind.replace(/^(Pin push).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
 
   function renderDay() {
     var who = $('whoName').value.trim(), names = [], seen = {}, has = DAY.sets.length > 0;
@@ -252,6 +267,7 @@
     });
     $('dayChart').innerHTML = has ? dayCharts() : '';
     $('dayTable').innerHTML = has ? dayTable() : '';
+    $('dayPush').innerHTML = has ? dayPush(who) : '';
     Array.prototype.forEach.call($('dayTable').querySelectorAll('tr[data-id]'), function (tr) {
       tr.addEventListener('click', function () { var st = DAY.sets.filter(function (s) { return s.id === tr.getAttribute('data-id'); })[0]; if (st) dayShow(st); });
     });
@@ -267,6 +283,8 @@
     var u = last.unit === 'ms' ? ' ms' : ' ' + last.unit, d = last.dec;
     var cell = function (v, dec, prev, lower, unit) {
       if (v == null) return '<td>–</td>';
+      if (v.below) return '<td>&lt; ' + dayNum(v.v, dec) + (unit || '') + '</td>';
+      if (prev && prev.below) prev = null;
       var h = dayNum(v, dec) + (unit || ''), dd = prev == null ? null : v - prev;
       if (dd != null) h += '<br><small class="' + (dd === 0 ? '' : (dd > 0) !== !!lower ? 'up' : 'down') + '">' + dayNum(dd, dec, true) + '</small>';
       return '<td>' + h + '</td>';
@@ -279,13 +297,13 @@
       return '<tr><td>' + label + '</td>' + cells + '</tr>';
     };
     h += row(dayReps(last), function (s) { return s.count; }, 0, false, '');
-    h += row('best', function (s) { return s.best; }, d, last.lower, u);
-    h += row('mean', function (s) { return s.mean; }, d, last.lower, u);
+    h += row('best', function (s) { return s.below ? { below: true, v: s.best } : s.best; }, d, last.lower, u);
+    h += row('mean', function (s) { return s.below ? { below: true, v: s.mean } : s.mean; }, d, last.lower, u);
     var labels = [];
     S.forEach(function (s) { (s.extra || []).forEach(function (e) { if (labels.indexOf(e.label) < 0) labels.push(e.label); }); });
     labels.forEach(function (lab) {
       var ex = null; S.forEach(function (s) { (s.extra || []).forEach(function (e) { if (e.label === lab) ex = e; }); });
-      h += row(lab, function (s) { var e = (s.extra || []).filter(function (q) { return q.label === lab; })[0]; return e ? e.v : null; }, ex.dec, ex.lower, ex.unit === '%' ? '%' : ' ' + ex.unit);
+      h += row(lab, function (s) { var e = (s.extra || []).filter(function (q) { return q.label === lab; })[0]; return e ? e.below ? e : e.v : null; }, ex.dec, ex.lower, ex.unit === '%' ? '%' : ' ' + ex.unit);
     });
     h += '<tr><td></td>' + S.map(function (s) { return '<td><button class="small" type="button" data-id="' + s.id + '"' + (s.dev === SHOWN ? ' disabled' : '') + '>' + (s.dev === SHOWN ? 'Shown' : 'Show') + '</button></td>'; }).join('') + '</tr>';
     h += '</tbody></table></div>';
@@ -296,9 +314,9 @@
     var h = '<table class="tbl"><thead><tr><th>Time</th><th>Who</th><th>What</th><th>Best</th><th>Mean</th><th>' + (function () { var w = DAY.sets.map(dayReps).filter(function (x, i, a) { return a.indexOf(x) === i; }); w = w.length === 1 ? w[0] : 'reps'; return w.charAt(0).toUpperCase() + w.slice(1); })() + '</th></tr></thead><tbody>';
     DAY.sets.forEach(function (s) {
       var c = dayCompare(s), cur = s.dev === SHOWN, u = s.unit === 'ms' ? '' : ' ' + s.unit;
-      var cell = function (v, d) { return dayNum(v, s.dec) + u + (d != null ? ' <small>(' + dayNum(d, s.dec, true) + ')</small>' : ''); };
+      var cell = function (v, d) { return esc(dayVal(s, v)) + u + (d != null && !s.below ? ' <small>(' + dayNum(d, s.dec, true) + ')</small>' : ''); };
       h += '<tr data-id="' + s.id + '"' + (cur ? ' class="now"' : '') + '><td>' + fmtClock(s.when) + '</td><td>' + esc(s.who) + ' <small>' + s.n + '</small></td><td' + (s.sled ? ' style="white-space:normal"' : '') + '>' + esc(dayWhat(s)) + (s.unit === 'ms' ? ' <small>ms</small>' : '') + '</td>' +
-        '<td' + (c.beaten ? '' : ' class="best"') + '>' + cell(s.best, c.dBest) + '</td><td>' + cell(s.mean, c.dMean) + '</td><td>' + s.count + (s.saved ? '' : ' <small>unsaved</small>') + '</td></tr>';
+        '<td' + (c.beaten || s.below ? '' : ' class="best"') + '>' + cell(s.best, c.dBest) + '</td><td>' + cell(s.mean, c.dMean) + '</td><td>' + s.count + (s.saved ? '' : ' <small>unsaved</small>') + '</td></tr>';
     });
     h += '</tbody></table><p class="empty">Best and mean of each set, with the change from that person’s previous set of the same kind in brackets; a green best is that person’s best of the day so far. Tap a row to see the recording.</p>';
     return h;
@@ -307,10 +325,11 @@
   // one chart per kind of metric: every rep as a small dot, the set mean as a big one, lines through one person's means
   function dayCharts() {
     var kinds = [], who = [], h = '';
-    DAY.sets.forEach(function (s) { if (kinds.indexOf(s.kind) < 0) kinds.push(s.kind); var k = s.who.toLowerCase(); if (who.indexOf(k) < 0) who.push(k); });
+    DAY.sets.forEach(function (s) { if (kinds.indexOf(s.kind) < 0 && !s.curves) kinds.push(s.kind); var k = s.who.toLowerCase(); if (who.indexOf(k) < 0) who.push(k); });
     // sets sit at even steps in the order they were made (clock times as labels), so files from
     // other days and long breaks do not squash the chart
     var order = DAY.sets.slice().sort(function (a, b) { return a.when - b.when; }), NS = order.length;
+    if (!kinds.length) return '';                  // pin pushes have their own graph (dayPush)
     kinds.forEach(function (kind) {
       var S = DAY.sets.filter(function (s) { return s.kind === kind; }), y0 = Infinity, y1 = -Infinity;
       S.forEach(function (s) { s.values.forEach(function (v) { if (v < y0) y0 = v; if (v > y1) y1 = v; }); });
@@ -377,8 +396,8 @@
       L.push(nm);
       DAY.sets.filter(function (s) { return s.who === nm; }).forEach(function (s) {
         var c = dayCompare(s);
-        L.push('  Set ' + s.n + ', ' + fmtClock(s.when) + ', ' + dayWhat(s) + (s.trialTime ? ' in ' + s.trialTime.toFixed(2) + ' s' : '') + ': ' + s.count + ' ' + (s.count === 1 ? dayReps(s).replace(/s$/, '') : dayReps(s)) + ', best ' + dayNum(s.best, s.dec) + ' ' + s.unit + (c.dBest != null ? ' (' + dayNum(c.dBest, s.dec, true) + ' vs set ' + c.prev.n + ')' : '') +
-          ', mean ' + dayNum(s.mean, s.dec) + ' ' + s.unit + (c.dMean != null ? ' (' + dayNum(c.dMean, s.dec, true) + ')' : '') + (c.beaten ? '' : ' — best of the day') + '. ' + dayReps(s).charAt(0).toUpperCase() + dayReps(s).slice(1) + ': ' + s.values.map(function (v) { return dayNum(v, s.dec); }).join(' ') + (s.power ? '. Peak power W: ' + s.power.map(function (v) { return Math.round(v); }).join(' ') : '') + '. File: ' + s.file);
+        L.push('  Set ' + s.n + ', ' + fmtClock(s.when) + ', ' + dayWhat(s) + (s.trialTime ? ' in ' + s.trialTime.toFixed(2) + ' s' : '') + ': ' + s.count + ' ' + (s.count === 1 ? dayReps(s).replace(/s$/, '') : dayReps(s)) + ', best ' + dayVal(s, s.best) + ' ' + s.unit + (c.dBest != null ? ' (' + dayNum(c.dBest, s.dec, true) + ' vs set ' + c.prev.n + ')' : '') +
+          ', mean ' + dayVal(s, s.mean) + ' ' + s.unit + (c.dMean != null ? ' (' + dayNum(c.dMean, s.dec, true) + ')' : '') + (c.beaten || s.below ? '' : ' — best of the day') + '. ' + dayReps(s).charAt(0).toUpperCase() + dayReps(s).slice(1) + ': ' + s.values.map(function (v) { return dayVal(s, v); }).join(' ') + (s.power ? '. Peak power W: ' + s.power.map(function (v) { return Math.round(v); }).join(' ') : '') + '. File: ' + s.file);
       });
       L.push('');
     });
@@ -416,7 +435,7 @@
   function dayStore() {
     var copy = { date: DAY.date, loads: DAY.loads, sets: DAY.sets.map(function (s) {
       var o = {}; Object.keys(s).forEach(function (k) { if (k !== 'dev') o[k] = s[k]; });
-      o.dev = s.dev ? { name: s.dev.name, naiveTime: s.dev.naiveTime, batches: s.dev.batches, cols: s.dev.cols, data: s.dev.data.map(function (a) { return Float32Array.from(a); }) } : null;
+      o.dev = s.dev ? { name: s.dev.name, naiveTime: s.dev.naiveTime, batches: s.dev.batches, cols: s.dev.cols, beeps: s.dev.beeps || [], syncs: s.dev.syncs || [], data: s.dev.data.map(function (a) { return Float32Array.from(a); }) } : null;
       return o;
     }) };
     return dirStore('readwrite', copy, 'day');

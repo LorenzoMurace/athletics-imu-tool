@@ -26,10 +26,12 @@ function parseTxt(text) {
   if (lines.length < 2) throw new Error('empty');
   var sep = lines[0].indexOf('\t') >= 0 ? '\t' : (lines[0].indexOf(';') >= 0 ? ';' : ',');
   var head = lines[0].replace(/^\uFEFF/, '').split(sep).map(function (h) { return h.trim(); });
-  var iTime = -1, iDev = -1, cols = [];
+  var iTime = -1, iDev = -1, iBeep = -1, iSync = -1, cols = [];
   head.forEach(function (h, i) {
     if (/^(time|chiptime)$/i.test(h) && iTime < 0) iTime = i;
     else if (/^devicename$/i.test(h)) iDev = i;
+    else if (/^beep$/i.test(h)) iBeep = i;
+    else if (/^sync$/i.test(h)) iSync = i;
     else {
       for (var k = 0; k < KEEP.length; k++) {
         var m = KEEP[k].re.exec(h);
@@ -48,12 +50,14 @@ function parseTxt(text) {
     var name = iDev >= 0 ? f[iDev] : 'Sensor';
     var d = devices[name];
     if (!d) {
-      d = devices[name] = { name: name, batches: [], last: null, data: cols.map(function () { return []; }) };
+      d = devices[name] = { name: name, batches: [], last: null, beeps: [], syncs: [], data: cols.map(function () { return []; }) };
       order.push(name);
     }
     var stamp = f[iTime];
     if (stamp === d.last) d.batches[d.batches.length - 1].n++;
     else { d.batches.push({ ms: parseStamp(stamp), n: 1 }); d.last = stamp; }
+    if (iBeep >= 0 && f[iBeep]) { var bm = parseStamp(f[iBeep].trim()); if (bm === bm) d.beeps.push(bm); }
+    if (iSync >= 0 && f[iSync]) { var sm = parseStamp(f[iSync].trim()); if (sm === sm) d.syncs.push({ ms: sm, i: d.data[0].length }); }
     for (var c = 0; c < cols.length; c++) {
       var v = f[cols[c].i];
       d.data[c].push(v === undefined || v === '' || v === 'null' ? NaN : Number(v));
@@ -62,7 +66,7 @@ function parseTxt(text) {
   if (!order.length) throw new Error('empty');
   return order.map(function (name) {
     var d = devices[name];
-    return { name: name, naiveTime: true, batches: d.batches, cols: cols, data: d.data };
+    return { name: name, naiveTime: true, batches: d.batches, cols: cols, data: d.data, beeps: d.beeps, syncs: d.syncs };
   });
 }
 
@@ -190,11 +194,40 @@ function buildTimeline(batches, N) {
   return out;
 }
 
+/* Where the beeps of a recording fall on the rebuilt time axis, as { t, pm }. A beep is stamped with
+   the clock that stamps the arrivals; the offset between that clock and the time axis is bounded
+   from both sides, within a second or so of the beep:
+   - from above by the arrivals: no sample arrives before it is taken, so the smallest
+     (arrival - sample time) is an upper bound, free of the jitter of single arrivals;
+   - from below by the syncs { ms, i }: a question sent to the sensor at ms, whose answer came just
+     ahead of sample i, so sample i was taken after ms.
+   With both, the middle is used and pm is half the bracket. Without syncs, or when they
+   contradict the arrivals, the upper bound is used and pm is null. */
+function beepTimes(beeps, batches, tl, syncs) {
+  if (!beeps || !beeps.length || tl.assumed) return [];
+  return beeps.map(function (ms) {
+    var s = ms / 1000, e = 0, hi = Infinity, near = Infinity, nearLag = 0, lo = -Infinity, k;
+    for (k = 0; k < batches.length; k++) {
+      e += batches[k].n;
+      var a = batches[k].ms / 1000, lag = a - tl.t[e - 1], d = Math.abs(a - s);
+      if (d <= 1.5 && lag < hi) hi = lag;
+      if (d < near) { near = d; nearLag = lag; }
+    }
+    if (hi === Infinity) hi = nearLag;
+    (syncs || []).forEach(function (q) {
+      if (q.i < tl.t.length && Math.abs(q.ms / 1000 - s) <= 1.7) lo = Math.max(lo, q.ms / 1000 - tl.t[q.i]);
+    });
+    // a bracket a few ms the wrong way round is rounding; more means the answers cannot be trusted
+    if (lo > -Infinity && lo - hi <= 0.005) return { t: s - (lo + hi) / 2, pm: Math.max(0.0025, (hi - lo) / 2) };
+    return { t: s - hi, pm: null };
+  }).filter(function (b) { return b.t >= 0 && b.t <= tl.t[tl.t.length - 1]; }).sort(function (a, b) { return a.t - b.t; });
+}
+
 /* ---------- a device's rows -> plottable dataset ---------- */
 
 function buildDataset(dev, fileName) {
   var N = dev.data[0].length;
-  var tl = buildTimeline(dev.batches, N);
+  var tl = buildTimeline(dev.batches, N), bt = beepTimes(dev.beeps, dev.batches, tl, dev.syncs);
   var groups = [], byName = {};
   dev.cols.forEach(function (col, ci) {
     var arr = Float32Array.from(dev.data[ci]);
@@ -215,8 +248,8 @@ function buildDataset(dev, fileName) {
   return {
     file: fileName, device: dev.name, naiveTime: dev.naiveTime,
     startMs: dev.batches[0].ms, N: N, t: tl.t, fs: tl.fs, measured: tl.measured,
-    assumed: tl.assumed, gaps: tl.gaps, dur: N ? tl.t[N - 1] : 0, groups: groups
+    assumed: tl.assumed, gaps: tl.gaps, beeps: bt.map(function (b) { return b.t; }), beepPm: bt.map(function (b) { return b.pm; }), dur: N ? tl.t[N - 1] : 0, groups: groups
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { parseFile: parseFile, parseTxt: parseTxt, parseWplay: parseWplay, parseSets: parseSets, isSetsText: isSetsText, buildTimeline: buildTimeline, buildDataset: buildDataset };
+if (typeof module !== 'undefined') module.exports = { parseFile: parseFile, parseTxt: parseTxt, parseWplay: parseWplay, parseSets: parseSets, isSetsText: isSetsText, buildTimeline: buildTimeline, beepTimes: beepTimes, buildDataset: buildDataset };

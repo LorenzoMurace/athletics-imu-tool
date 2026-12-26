@@ -24,6 +24,7 @@ python3 build.py --debug --out build/viewer-test.html   # test build, keeps wind
 node tests/test_core.js                            # file parsers and time axis (fast, no browser)
 python3 tests/regression.py                        # whole page in headless Chromium, ~1 min
 python3 tests/regression.py -k squat               # one group of cases
+python3 tests/regression.py --part 1/3             # a third of the cases; run 1/3, 2/3, 3/3 together (~30 s)
 python3 tests/regression.py --update               # accept changed golden values (think first)
 python3 tests/regression.py --shots                # also phone screenshots in build/shots/
 ```
@@ -70,7 +71,7 @@ Validation against the published running dataset: see `validation/README.md` (ne
 |---|---|
 | `src/template.html` | page markup and CSS; placeholders for the scripts and the embedded sample |
 | `src/core.js` | file readers (.txt, .wplay), time-axis rebuild, dataset building; also runs in Node |
-| `src/ui/` | the page, one module per concern, joined by `build.py` in the order of its `MODULES` list: `util`, `state`, `plot`, `controls`, `steps`, `jumps`, `orientation`, `velocity`, `lifts`, `legpress`, `analysis`, `view3d`, `files`, `live`, `day`, `main` (wiring) |
+| `src/ui/` | the page, one module per concern, joined by `build.py` in the order of its `MODULES` list: `util`, `state`, `plot`, `controls`, `steps`, `jumps`, `orientation`, `velocity`, `lifts`, `legpress`, `push`, `analysis`, `view3d`, `files`, `beep`, `live`, `day`, `main` (wiring) |
 | `build.py` | joins template, core and the `src/ui/` modules into `interface.html`, embeds `sample/sample-recording.wplay` |
 | `tests/regression.py`, `tests/expected.json` | browser regression suite and its golden values |
 | `tests/fixtures/` | simulated recordings with known answers, and their generators |

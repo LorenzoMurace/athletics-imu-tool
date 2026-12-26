@@ -5,7 +5,7 @@
 
   var SCALE = [16, 16, 16, 2000, 2000, 2000, 180, 180, 180];
 
-  var LIVE = { device: null, name: '', on: false, busy: false, rec: false, byUser: false, pend: new Uint8Array(0), ring: [], notes: [], rate: 0, data: null, batches: null, t0: 0, last: null, lock: null, raf: 0 };
+  var LIVE = { device: null, name: '', on: false, busy: false, rec: false, byUser: false, pend: new Uint8Array(0), ring: [], notes: [], rate: 0, data: null, batches: null, beeps: [], syncs: [], tx: null, t0: 0, last: null, lock: null, raf: 0 };
 
   function stdCols() {
     var cols = [];
@@ -39,6 +39,7 @@
     $('dirBtn').hidden = noSave || !dirSupported(); $('dirBtn').textContent = DIR.handle ? 'Change folder' : 'Choose folder'; $('shareFileBtn').hidden = noSave || !canShareFiles();
     if (noSave) $('saveNote').hidden = true;
     if (!LIVE.rec) $('recClock').textContent = '';
+    updateBeep();
   }
 
   function onData(ev) { var dv = ev.target.value; ingest(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength)); }
@@ -52,7 +53,10 @@
       if (buf[p] === 0x55 && buf[p + 1] === 0x61) {
         var r = []; for (k = 0; k < 9; k++) r.push(view2.getInt16(p + 2 + 2 * k, true) / 32768 * SCALE[k]);
         rows.push(r); p += 20;
-      } else if (buf[p] === 0x55 && buf[p + 1] === 0x71) p += 20;
+      } else if (buf[p] === 0x55 && buf[p + 1] === 0x71) {
+        if (buf[p + 3] === 0) askAnswered(buf[p + 2], (LIVE.data ? LIVE.data[0].length : 0) + rows.length);
+        p += 20;
+      }
       else p++;
     }
     LIVE.pend = buf.slice(p);
@@ -75,6 +79,7 @@
   function connect() {
     if (!navigator.bluetooth) { notice('This browser cannot connect to Bluetooth sensors. Open this page in Chrome on Android.'); return; }
     notice('');
+    var svc = null;
     navigator.bluetooth.requestDevice({ filters: [{ namePrefix: 'WT' }, { services: [BLE.svc] }], optionalServices: [BLE.svc] })
       .then(function (d) {
         LIVE.device = d; LIVE.name = d.name || 'Sensor'; LIVE.busy = true; LIVE.byUser = false; updateLive();
@@ -82,11 +87,11 @@
         return d.gatt.connect();
       })
       .then(function (srv) { return srv.getPrimaryService(BLE.svc); })
-      .then(function (svc) { return svc.getCharacteristic(BLE.notify); })
+      .then(function (s) { svc = s; return svc.getCharacteristic(BLE.notify); })
       .then(function (c) { c.addEventListener('characteristicvaluechanged', onData); return c.startNotifications(); })
       .then(function () {
         LIVE.busy = false; LIVE.on = true; LIVE.ring = []; LIVE.notes = []; LIVE.rate = 0; LIVE.pend = new Uint8Array(0);
-        updateLive(); liveMode(true); wake();
+        updateLive(); liveMode(true); wake(); findTx(svc);
       })
       .catch(function (e) {
         var was = LIVE.busy; LIVE.busy = false; LIVE.on = false; updateLive();
@@ -99,7 +104,7 @@
 
   function onGone() {
     var wasOn = LIVE.on, wasRec = LIVE.rec;
-    LIVE.on = false; LIVE.busy = false;
+    LIVE.on = false; LIVE.busy = false; LIVE.tx = null;
     if (LIVE.lock) { try { LIVE.lock.release(); } catch (e) {} }
     if (wasRec) recStop();
     liveMode(false); updateLive();
@@ -107,17 +112,17 @@
   }
 
   function recStart() {
-    LIVE.data = [[], [], [], [], [], [], [], [], []]; LIVE.batches = []; LIVE.rec = true; LIVE.t0 = performance.now();
-    notice(''); updateLive(); liveMode(true); wake();
+    LIVE.data = [[], [], [], [], [], [], [], [], []]; LIVE.batches = []; LIVE.beeps = []; LIVE.syncs = []; askReset(); LIVE.rec = true; LIVE.t0 = performance.now();
+    beepReady(); notice(''); updateLive(); liveMode(true); wake();
   }
 
   function recStop() {
-    LIVE.rec = false;
+    LIVE.rec = false; askReset();
     var N = LIVE.data ? LIVE.data[0].length : 0;
     if (N < 20) { notice('No samples arrived during that recording. Check the sensor is switched on and close to the phone.'); updateLive(); return; }
-    var dev = { name: LIVE.name, naiveTime: false, batches: LIVE.batches, cols: stdCols(), data: LIVE.data };
+    var dev = { name: LIVE.name, naiveTime: false, batches: LIVE.batches, cols: stdCols(), data: LIVE.data, beeps: LIVE.beeps, syncs: LIVE.syncs };
     LIVE.last = dev; DEVICES = [dev]; FILE = 'Live recording'; IS_SAMPLE = false;
-    liveMode(false); updateLive(); show(0);
+    liveMode(false); updateLive(); show(0); askMissing();
     // a name in "Who's going" turns Stop into: analyse, list the set, name the file, save it
     if ($('whoName').value.trim()) {
       var set = dayAddSet(true);
@@ -130,6 +135,7 @@
     ctx.setTransform(c._dpr, 0, 0, c._dpr, 0, 0); ctx.clearRect(0, 0, W, H);
     var now = nowMs() / 1000, SPAN = 6, ring = LIVE.ring, half = H / 2;
     var i0 = 0; while (i0 < ring.length && ring[i0].t < now - SPAN) i0++;
+    if (LIVE.rec) LIVE.beeps.forEach(function (b) { var bx = (b / 1000 - (now - SPAN)) / SPAN * W; if (bx >= 0 && bx <= W) { ctx.fillStyle = TH.ink; ctx.fillRect(Math.round(bx) - 1, 0, 2, H); } });
     [['a', 'Acceleration', 'g', 2, TH.ink], ['g', 'Rotation', '°/s', 200, TH.sy]].forEach(function (cfg, row) {
       var top = row * half + 18, h = half - 24, hi = cfg[3], i;
       for (i = i0; i < ring.length; i++) if (ring[i][cfg[0]] > hi) hi = ring[i][cfg[0]];
@@ -157,7 +163,7 @@
       drawLive();
       if (LIVE.rec) $('recClock').textContent = ((performance.now() - LIVE.t0) / 1000).toFixed(1) + ' s';
       var stale = LIVE.notes.length && nowMs() - LIVE.notes[LIVE.notes.length - 1][0] > 1500;
-      $('liveInfo').textContent = !LIVE.notes.length || stale ? 'waiting for data…' : LIVE.rate ? (LIVE.rate < 90 ? Math.round(LIVE.rate) + ' Hz: set the output rate to 200 Hz in the WitMotion app' : Math.round(LIVE.rate / 10) * 10 + ' Hz') : '';
+      $('liveInfo').textContent = !LIVE.notes.length || stale ? 'waiting for data…' : LIVE.rate ? (LIVE.rate < 90 ? Math.round(LIVE.rate) + ' Hz: set the output rate to 200 Hz in the WitMotion app' : Math.round(LIVE.rate / 10) * 10 + ' Hz') + askNote() : '';
       LIVE.raf = requestAnimationFrame(step);
     };
     LIVE.raf = requestAnimationFrame(step);
@@ -186,8 +192,10 @@
       return p.open({ baudRate: 115200 });
     }).then(function () {
       LIVE.port = port; LIVE.reader = port.readable.getReader(); LIVE.device = null;
+      // questions to the sensor go through the serial port as the same bytes (beep.js)
+      LIVE.tx = port.writable ? { writeValueWithoutResponse: function (q) { var w = port.writable.getWriter(); return w.write(q).then(function () { w.releaseLock(); }, function (e) { w.releaseLock(); throw e; }); } } : null;
       LIVE.busy = false; LIVE.on = true; LIVE.ring = []; LIVE.notes = []; LIVE.rate = 0; LIVE.pend = new Uint8Array(0);
-      updateLive(); liveMode(true); wake(); pumpSerial();
+      updateLive(); liveMode(true); wake(); pumpSerial(); setTimeout(function () { if (LIVE.on) askTest(); }, 700);
     }).catch(function (e) {
       var was = LIVE.busy; LIVE.busy = false; LIVE.on = false; updateLive();
       if (!was && e && e.name === 'NotFoundError') return;

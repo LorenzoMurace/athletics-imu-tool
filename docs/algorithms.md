@@ -16,6 +16,7 @@ Every rule the page uses, with its parameters and the reason for them. Function 
 9. Lifting: Squat, Snatch, Any lift
 9a. Lifting: Jump squat
 10. Lifting: LPSS, leg press push and release
+10a. Lifting: Pin push, force against time from a beep
 11. 3D view and Forward/Side axes
 12. Things tried and rejected
 13. Training day: the number per rep
@@ -26,6 +27,34 @@ The phone app stamps each Bluetooth burst, not each sample, so many rows share a
 page rebuilds an even axis at the nominal rate closest to the observed rate (e.g. 200 Hz), and
 detects dropouts where the stamps jump: those spans become gaps (shaded, no data). Live recordings
 are stamped the same way.
+
+### 1a. Start beep (`beep.js`, `core.beepTimes`, 2026-12-26)
+
+While recording, “Beep” sounds a 1.5 kHz tone on the operator's touch (pointer down; touches less
+than 300 ms apart count once). The beep's time is the moment the browser reports the sound at the
+output (`getOutputTimestamp`; otherwise the scheduled time plus `outputLatency`), on the clock that
+stamps the arrivals. The lag between touch and sound therefore does not enter the mark; an error in
+the browser's figure does.
+
+**Delay of the link.** For 1.5 s after a beep the page asks the sensor for a register every 200 ms
+(`FF AA 27 xx 00`, a read that changes no setting; datasheet 6.2.1). The register goes round
+0x30–0x3F, so that each answer names its question and a lost one does no harm. The answer
+(`55 71 xx 00`…) comes in the same stream as the samples. With c = computer or phone clock − time
+axis, near the beep:
+- c ≤ smallest (arrival − time of the burst's last sample), bursts within ±1.5 s;
+- c ≥ largest (time a question was sent − time of the first sample behind its answer), questions
+  within ±1.7 s.
+
+The mark uses the middle, and the ± shown is half the bracket (at least 2.5 ms). The second bound
+assumes that the sensor queues the answer behind the samples already waiting. If the bounds cross by
+more than 5 ms, or no question was answered, only the first bound is used, no ± is shown and the page
+gives the reason. The same questions are sent once on connecting, and the live line reports whether
+the delay can be measured. Over the USB dongle they go through the serial port.
+
+**Accuracy.** Simulation only (samples 40–100 ms late, questions 10–30 ms on the way): the true
+moment was inside the ± each time (`tests/test_core.js`, regression case `beep`). Neither the
+sensor's answers nor the audio latency reported by the browser has been verified on hardware. Times
+from the beep include the athlete's reaction.
 
 ## 2. Orientation, “up”, gravity removal
 
@@ -493,6 +522,38 @@ reads a little low). Simulation (150 kg, 45°): peak force within 0.3%, release 
 time 7–11 ms long, air-time speed within ~5%. On the leg-press recordings taken at the ankle and the thigh the sensor turned
 at up to 340 °/s and moved far less than the pad (0.15 vs ~1 m/s), so leg placement cannot give
 force.
+
+## 10a. Lifting: Pin push (`push.js`: `pinPush`, `pushAt`, `dayPush`, `pushSvg`; 2026-12-26)
+
+A bar resting on pins is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
+time from the beep to lift-off, the force on the bar 300, 500 and 700 ms after the beep (`PUSH.at`),
+and the peak force. While the bar lies on the pins the sensor registers nothing, so the push is only
+known to be below the bar's weight (“< weight”). After lift-off, force = load × g × (vertical
+acceleration / gravity).
+
+- **Gravity**, per push: mean vertical acceleration over the 0.5 s before the beep. A push is left out
+  if the SD there is above 0.05 g, if less than 0.3 s was recorded before the beep, or if Bluetooth
+  dropped out.
+- **Velocity** is summed from the beep, starting at zero. **Push** = the first rise that reaches
+  0.1 m/s, 5 cm and 0.05 g within 3 s and before the next beep; it ends at the top of the rise.
+- **Lift-off**: the line through the 40 Hz low-passed acceleration at hi = 0.2 g (half the peak if
+  less) and hi/4 (at least 3 × the noise), extended back to zero. Lift-off less than 50 ms after the
+  beep is a false start and is left out.
+- **Not lifted**: no such rise, none above 1 cm, and at least 0.6 s recorded after the beep. The
+  result is “< weight” at every time and for the peak. Rises of 1–5 cm are left out and listed.
+- **Medians** over pushes: “< weight” ranks below every number, and is the result when it falls in
+  the middle.
+- **Slowing down**: after lift-off, a force below the weight means that the bar is decelerating near
+  the top. It is shown in grey and does not describe strength.
+- **Today**: the value of a set is its peak force, compared only between sets at the same weight.
+  Below the table, one athlete's pushes are superimposed from the beep, one colour per weight, with
+  a dotted level while the bar is on the pins and a dot at each median force. “Highest” is the best
+  weight at each time without the grey values; where no bar had lifted, the lightest unlifted
+  weight is the upper bound.
+
+Times include the reaction, about 200 ms, which is why the first force is read at 300 ms. An error in
+the position of the beep changes the force where the curve is steep: about 65 N per 10 ms for the
+simulated 60 kg at 300 ms. Accuracy: validation.md, “Pin push” (simulation only).
 
 ## 11. 3D view and Forward/Side axes
 

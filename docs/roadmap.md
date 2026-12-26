@@ -24,6 +24,14 @@ rules in `algorithms.md`.
   last still moment), and a bar that bounces on the shoulders.
 - Leg press with the sensor on the pad (simulation only; the available recordings are ankle and
   thigh).
+- Start beep: tested in headless Chromium with a simulated packet stream only. To verify on hardware:
+  that the sensor answers the questions without dropouts in the stream (over Bluetooth on a computer
+  no ± was obtained on 2026-12-26; the live line now reports the reason), the same over the USB
+  dongle, and the delay of the sound against the mark. For the last, hold the sensor against the
+  loudspeaker, or film phone and sensor at 240 fps with sound; ten beeps give the constant and its
+  spread.
+- Pin push: simulation only. Needed: two rounds of six pushes with the empty bar and six at 60%, to
+  measure repeatability, and ideally some pushes on a force plate.
 - “Connect USB” with the dongle, its Bluetooth range, and the “Share file” button.
 
 ## Recordings that would settle open questions

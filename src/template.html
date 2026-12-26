@@ -126,6 +126,7 @@ canvas { display: block; width: 100%; touch-action: pan-y; -webkit-user-select: 
 .rec.on { background: var(--mark); color: var(--surface); }
 .clock { font-size: 30px; font-weight: 600; line-height: 1; min-width: 92px; text-align: right; }
 .clock:empty { display: none; }
+.beep { touch-action: manipulation; flex: 1 1 100%; height: 54px; font-size: 20px; font-weight: 600; border-radius: 10px; }
 .recname { flex: 1 1 100%; height: 40px; padding: 0 12px; font: inherit; color: var(--ink); background: var(--btn); border: 0; border-radius: 8px; min-width: 0; }
 .recname::placeholder { color: var(--muted); }
 .recname:focus-visible { outline: 2px solid var(--mark); outline-offset: 1px; }
@@ -172,6 +173,14 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .analysis h2 small { font-weight: 400; font-size: 15px; color: var(--muted); margin-left: 6px; }
 .seg { display: inline-flex; box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { background: transparent; height: 34px; padding: 0 12px; border-radius: 0; font-size: 15px; font-weight: 500; }
+#liftSeg { flex-wrap: wrap; }
+.pushtitle { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
+.pushhead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+.pushkey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
+.pushkey i, .pushdot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
+.tbl td.slow { color: var(--muted); }
+.tbl tr.pushsum td { font-weight: 600; }
+.dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .thr { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 2px; font-size: 15px; }
 .thr button { height: 34px; min-width: 34px; padding: 0 8px; font-weight: 500; white-space: nowrap; }
@@ -227,6 +236,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
     <div class="live-actions">
       <button class="rec" id="recBtn" type="button">Start recording</button>
       <div class="clock" id="recClock" aria-live="off"></div>
+      <button class="beep" id="beepBtn" type="button" hidden>Beep</button>
       <input class="recname" id="recName" type="text" maxlength="40" placeholder="File name, e.g. bounds left ankle" aria-label="Name for this recording" hidden>
       <button class="small" id="saveBtn" type="button" hidden>Save to Downloads</button>
       <button class="small" id="dirBtn" type="button" hidden>Choose folder</button>
@@ -253,6 +263,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
     <div id="dayPanel"></div>
     <div id="dayChart"></div>
     <div id="dayTable"></div>
+    <div id="dayPush"></div>
     <p class="savenote" id="dayNote" hidden></p>
   </section>
   <p class="meta" id="meta"></p>
@@ -300,6 +311,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
         <button type="button" data-lift="jump" aria-pressed="false">Jump squat</button>
         <button type="button" data-lift="snatch" aria-pressed="false">Snatch</button>
         <button type="button" data-lift="lpss" aria-pressed="false" aria-label="Leg press, push and release">LPSS</button>
+        <button type="button" data-lift="push" aria-pressed="false" aria-label="Pin push: a bar on pins, pushed at a beep">Pin push</button>
         <button type="button" data-lift="up" aria-pressed="false">Any lift</button>
       </div>
       <div class="thr" id="lvlBox" role="group" aria-label="Contact level above the flight floor">

@@ -97,6 +97,8 @@ the settings it was analysed with. "Add this recording" does the same for an ope
 | `analysis.js` | `analyse` (dispatch by mode and placement), `renderAnalysis`, tables (`rangeRows`, `stepRows`, `thighHtml`, `jumpHtml`, `barHtml`, `velocityHtml`, `lpssHtml`), SVG profiles (`profSvg`, `forceSvg`, `powerSvg`), `summaryText`, `share`, the trial length (`trialNow`, `trialCut`, `trialNote`) and the velocity notes (`anchorNote`, `residNote`, `driftNote`) |
 | `view3d.js` | `V3`, `build3d`, `draw3d`, `togglePlay`, `cursor3d`, views, zoom and pan |
 | `files.js` | `show` (a device into the page), `loadBuffer`, `handleFile`, `recText`, `recFile`, the folder (`DIR`, `pickDir`, `setDir`, `freeName`, `saveToDir`), `dirStore` (IndexedDB), `saveRec`, `downloadRec`, `shareRec` |
+| `push.js` | pin push: `pinPush` (rule), `pushAt`, `pushLift`, `pushNums` (what is read off), `pushHtml`, `dayPush` and `pushSvg` (graph under the day's table), `pushCurves` (what a set keeps, `set.curves`) |
+| `beep.js` | `BEEP`, `beepNow` (sound and its time), `beepHeardMs`, `ASK`, `askSensor`, `askAnswered`, `askTest`, `askMissing`, `findTx` (delay of the link), `updateBeep`, `drawBeeps`, `beepBefore` |
 | `live.js` | `BLE`, `SCALE`, `LIVE`, `connect` (Web Bluetooth), `connectSerial` (Web Serial), `ingest` (packet parser), `recStart`, `recStop`, `drawLive`, `liveLoop`, `wake` |
 | `day.js` | `DAY`, `ROSTER`, the sets (`dayAddSet`, `dayMetric`, `dayExtra`, `dayCompare`), their settings and updates (`daySig`, `daySync`, `dayUpdateSet`, `dayButton`), rendering (`renderDay`, `dayPanel`, `dayCharts`, `dayTable`, `dayShow`), files (`daySetsText`, `dayAutoSave`, `dayLoadSets`, `daySaveAll`, `dayText`, `dayCsv`), storage (`dayStore`, `dayRestore`) |
 | `main.js` | every listener and observer, the restore of stored state, the sample load, and the `window.__viewer` test hook (stripped in normal builds) |
@@ -111,7 +113,7 @@ Exports for Node at the end (`module.exports`), used by `tests/test_core.js`.
 ## 6. Page structure (ids in `template.html`)
 
 Top: `connect` (Bluetooth), `connectUsb`, `open`, `file` (hidden input), `notice`. Live block:
-`live`, `liveInfo`, `liveDisc`, `recBtn`, `recClock`, `recName`, `saveBtn`, `dirBtn`,
+`live`, `liveInfo`, `liveDisc`, `recBtn`, `recClock`, `beepBtn`, `recName`, `saveBtn`, `dirBtn`,
 `shareFileBtn`, `saveNote`, `liveCanvas`. Training day: `day`, `dayDate`, `daySaveAll`,
 `dayClear`, `dayWho` (chips), `whoName` (+ `whoList`), `dayLoad`, `dayAdd`, `dayHint`,
 `dayChart`, `dayTable`, `dayNote`. Viewer: `meta`, `devices`, `readout`, `nudgeL`,

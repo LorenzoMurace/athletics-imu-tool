@@ -10,12 +10,20 @@
     $('fitAB').disabled = !both || marks.A === marks.B;
   }
 
+  // “ 312 ms after the beep”, for a marker that follows one
+  function fromBeep(i) {
+    var b = beepBefore(DS.t[i]); if (b == null) return '';
+    var d = DS.t[i] - b, n = DS.beeps.length > 1 ? ' ' + (DS.beeps.indexOf(b) + 1) : '';
+    var pm = DS.beepPm[DS.beeps.indexOf(b)];
+    return (d < 1 ? Math.round(d * 1000) + ' ms' : d.toFixed(tDec()) + ' s') + (pm != null ? ' (± ' + Math.max(1, Math.round(pm * 1000)) + ' ms)' : ' (link delay not measured)') + ' after beep' + n;
+  }
+
   function updateReadout() {
     var el = $('readout'), a = marks.A, b = marks.B, t = DS.t, dec = tDec();
     if (a == null && b == null) { el.innerHTML = '<p class="hint">Tap the trace to place marker A.</p>'; return; }
     if (a == null || b == null) {
       var k = a != null ? 'A' : 'B', o = a != null ? 'B' : 'A';
-      el.innerHTML = '<p class="hint">Marker ' + k + ' is at ' + t[marks[k]].toFixed(dec) + ' s. Tap again to place ' + o + ' and measure the time between them.</p>';
+      el.innerHTML = '<p class="hint">Marker ' + k + ' is at ' + t[marks[k]].toFixed(dec) + ' s' + (fromBeep(marks[k]) ? ', ' + fromBeep(marks[k]) : '') + '. Tap again to place ' + o + ' and measure the time between them.</p>';
       return;
     }
     var d = Math.abs(t[b] - t[a]), val, unit;
@@ -23,7 +31,8 @@
     el.innerHTML =
       '<div class="delta"><span class="val">' + val + '</span><span class="unit">' + unit + '</span><span class="tol">± ' + fmtMs(1 / DS.fs) + '</span></div>' +
       '<div class="ab"><span><b class="m">A</b> ' + t[a].toFixed(dec) + ' s</span><span><b class="m">B</b> ' + t[b].toFixed(dec) + ' s</span>' +
-      (d > 0 && d <= 5 ? '<span class="rate">' + (1 / d).toFixed(2) + ' per second</span>' : '') + '</div>';
+      (d > 0 && d <= 5 ? '<span class="rate">' + (1 / d).toFixed(2) + ' per second</span>' : '') + '</div>' +
+      (fromBeep(a) || fromBeep(b) ? '<div class="ab">' + (fromBeep(a) ? '<span><b class="m">A</b> ' + fromBeep(a) + '</span>' : '') + (fromBeep(b) ? '<span><b class="m">B</b> ' + fromBeep(b) + '</span>' : '') + '</div>' : '');
   }
 
   function updateChips() {

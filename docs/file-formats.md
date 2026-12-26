@@ -11,7 +11,8 @@
 | 8–13 | angular velocity X, Y, Z: int16, × 2000 / 32768 → °/s |
 | 14–19 | angle X, Y, Z: int16, × 180 / 32768 → ° (WitMotion's own fusion, not used by the analysis) |
 
-Packets starting `0x55 0x71` (register replies) are skipped. Bytes that do not start a packet are
+Packets starting `0x55 0x71` (register replies) carry no sample. After a beep the page uses their
+place in the stream to measure the delay of the link (algorithms §1a). Bytes that do not start a packet are
 skipped one at a time until the parser resynchronises (`ingest` in src/ui/live.js, `parseWplay` in core.js).
 
 Bluetooth (Web Bluetooth): device filter `namePrefix: 'WT'`, service
@@ -36,6 +37,16 @@ time	DeviceName	AccX(g)	AccY(g)	AccZ(g)	AsX(°/s)	AsY(°/s)	AsZ(°/s)	AngleX(°)
 - Files written by the page use the same format (DeviceName as connected), so they open in the
   WitMotion tools and in the page alike.
 
+### The `Beep` and `Sync` columns
+
+Only in recordings made by the page with at least one start beep, as last columns, empty except:
+- `Beep`: on the first row that arrived after each beep, the beep's own time;
+- `Sync` (only if the sensor answered): on the first row behind each answer of the sensor, the time
+  the question was sent (algorithms §1a).
+
+Both hold times in the form of `time` (local clock, milliseconds). `parseTxt` reads them into
+`dev.beeps` and `dev.syncs`. The sets file of a training day carries them inside `recording`.
+
 ## Phone app `.wplay`
 
 A text header line ending `\r\n`, e.g. `ADDR:EB:86:55:23:FD:5E…VersionNumber:10080.1.22`, then
@@ -58,7 +69,9 @@ ends (in the chosen folder; "Save all" writes it too, or downloads it). UTF-8 JS
 { "format": "witmotion-trace-viewer sets", "version": 1, "who": "Anna", "date": "2026-12-15",
   "sets": [ { "id", "who", "n", "when" (ms), "mode", "place", "lift", "method", "load", "kind",
               "unit", "dec", "lower", "values" (one per rep), "power", "best", "mean", "count",
-              "extra" (the set's other numbers), "summary", "file",
+              "extra" (the set's other numbers),
+              "curves" (Pin push only: lift-off, null if never lifted; end; acceleration in g
+              and velocity from the beep), "summary", "file",
               "recording": "<the recording as the phone app's .txt text>" } ] }
 ```
 
