@@ -59,8 +59,8 @@ discussing it first.
 | 2026-12-16 | Lifting: velocity is summed over the whole recording and the window only chooses the lifts (those whose rise starts inside it); a quiet second with the bar is a sure anchor; the gyroscope offset is kept only if it makes the still stretches' gravity agree | A 105 kg set was found only with some window starts, which must not happen |
 | 2026-12-26 | A start beep from the page marks the recording (black vertical line, `Beep` column in the file); the time points of the push are chosen afterwards, in the analysis | A cleaner start signal than tapping the sensor |
 | 2026-12-26 | The beep sounds at once on the operator's touch, with no random wait | The operator watching the set decides when it comes |
-| 2026-12-26 | “Pin push” is its own lift; the curves of all weights, from the beep to the end of the lift, are laid over each other below the table of Today, one colour per weight | To see the force–time ability over several loads at once |
-| 2026-12-26 | Pin push reports the time from the beep to the lift, force at 300, 500 and 700 ms after the beep, and the peak; a bar that has not lifted gives “less than its weight” | The question is force at a time; the reaction takes about 200 ms, so 300 ms is the first time worth reading |
+| 2026-12-26 | The force curve test is a switch inside Squat, not a lift of its own; the curves of all weights, from the beep to the end of the lift, are laid over each other below the table of Today, one colour per weight | It is a squat from pins; superimposing the loads shows the force–time ability |
+| 2026-12-26 | The force curve test reports the time from the beep to the lift, force at 300, 500 and 700 ms after the beep, and the peak; a bar that has not lifted gives “less than its weight” | The question is force at a time; the reaction takes about 200 ms, so 300 ms is the first time worth reading |
 
 ## Training day
 

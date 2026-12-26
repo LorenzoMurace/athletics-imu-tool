@@ -28,7 +28,7 @@
 
   function tDec() { return DS.fs >= 100 ? 3 : DS.fs >= 10 ? 2 : 1; }
 
-  var AN = { mode: 'steps', place: 'trunk', method: 'fall', thMode: (window.__thMode || 'fixed'), thMargin: 0.5, lift: 'squat', depth: null, thr: null, res: null };
+  var AN = { mode: 'steps', place: 'trunk', method: 'fall', thMode: (window.__thMode || 'fixed'), thMargin: 0.5, lift: 'squat', curve: false, depth: null, thr: null, res: null };
 
   function accTotal() {
     var g = DS.groups.filter(function (q) { return q.name === 'Acceleration'; })[0];

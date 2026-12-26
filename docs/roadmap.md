@@ -30,7 +30,7 @@ rules in `algorithms.md`.
   dongle, and the delay of the sound against the mark. For the last, hold the sensor against the
   loudspeaker, or film phone and sensor at 240 fps with sound; ten beeps give the constant and its
   spread.
-- Pin push: simulation only. Needed: two rounds of six pushes with the empty bar and six at 60%, to
+- Force curve test: simulation only. Needed: two rounds of six pushes with the empty bar and six at 60%, to
   measure repeatability, and ideally some pushes on a force plate.
 - “Connect USB” with the dongle, its Bluetooth range, and the “Share file” button.
 

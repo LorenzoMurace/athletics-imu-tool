@@ -1,9 +1,9 @@
-  /* ---------- pin push: a bar resting on pins, pushed as fast as possible at a beep ----------
+  /* ---------- Squat, force curve test: a squat from pins, pushed as fast as possible at a beep ----------
      One push per beep of the recording. While the bar lies on the pins the sensor feels nothing,
      however hard the athlete pushes; it lifts when the push on it equals its weight. Until then the
      page gives "less than the weight"; from then on
      force on the bar = load x (vertical acceleration, gravity included).
-     What is read: the time from the beep to lift-off, the force at PUSH.at after the beep (the first
+     What is read: the time from the beep to lift-off, the force at CURVE.at after the beep (the first
      after a usual reaction of about 200 ms), and the peak (maintainer, 2026-12-26).
      Rule, per beep: gravity = mean vertical acceleration over the half second before the beep (the
      bar must be still there: SD under 0.05 g); velocity is summed from the beep, starting at zero.
@@ -13,11 +13,14 @@
      peak, if less) and hi / 4 (at least 3 times the noise before the beep), and lift-off is where
      it meets zero. A fixed level instead (0.02 g) read heavy bars, which start more slowly, about
      12 ms later than light ones.
-     Validation: simulation only (tests/fixtures/sim-pinpush-*.txt). */
+     Validation: simulation only (tests/fixtures/sim-forcecurve-*.txt). */
 
-  var PUSH = { show: 'F', at: [0.3, 0.5, 0.7] }, PUSHCOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
+  var CURVE = { show: 'F', at: [0.3, 0.5, 0.7] }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
 
-  function pinPush(B, load, out) {
+  // the switch belongs to Squat; on another lift it waits, unused
+  function curveOn() { return AN.mode === 'bar' && AN.lift === 'squat' && !!AN.curve; }
+
+  function forceCurve(B, load, out) {
     var t = DS.t, i0 = B.i0, n = B.n, fs = DS.fs, G = 9.80665, bs = DS.beeps || [], f = lowpass(B.wz, 40, fs);
     out.beeps = 0; out.left = [];
     bs.forEach(function (b, bi) {
@@ -78,39 +81,39 @@
   }
 
   // what a set keeps of its pushes for the graph of the day; lo null: the bar did not lift
-  function pushCurves(R) { return R.map(function (r) { return { lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v }; }); }
+  function curveKeep(R) { return R.map(function (r) { return { lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v }; }); }
 
   /* Force of one push, in weights of the bar: at s seconds after the beep, or its peak. -1: the bar
      had not lifted, so all that is known is "less than its weight". null: the rise was over. */
-  function pushAt(r, s) {
+  function curveAt(r, s) {
     if (r.lo == null || s < r.lo) return -1;
     var x = (s - r.off) * r.fs, k = Math.floor(x); if (s > r.end || k >= r.a.length - 1) return null;
     return Math.max(0, r.a[k] + (r.a[k + 1] - r.a[k]) * (x - k));
   }
 
-  function pushTop(r) { return r.lo == null ? -1 : Math.max.apply(null, r.a.slice(r.i)); }
+  function curveTop(r) { return r.lo == null ? -1 : Math.max.apply(null, r.a.slice(r.i)); }
 
   // median over pushes; "less than the weight" sorts below every number, and wins when it is in the middle
-  function pushMid(v) {
+  function curveMid(v) {
     v = v.filter(function (x) { return x != null; }).sort(function (a, b) { return a - b; }); if (!v.length) return null;
     var a = v[(v.length - 1) >> 1], b = v[v.length >> 1]; return a < 0 ? -1 : (a + b) / 2;
   }
 
-  // the numbers of a group of pushes: at PUSH.at, then the peak
-  function pushNums(reps) { return PUSH.at.map(function (s) { return pushMid(reps.map(function (r) { return pushAt(r, s); })); }).concat([pushMid(reps.map(pushTop))]); }
+  // the numbers of a group of pushes: at CURVE.at, then the peak
+  function curveNums(reps) { return CURVE.at.map(function (s) { return curveMid(reps.map(function (r) { return curveAt(r, s); })); }).concat([curveMid(reps.map(curveTop))]); }
 
   // median time from the beep to lift-off, s; -1: most pushes did not lift the bar
-  function pushLift(reps) { return pushMid(reps.map(function (r) { return r.lo == null ? -1 : r.lo; })); }
+  function curveLift(reps) { return curveMid(reps.map(function (r) { return r.lo == null ? -1 : r.lo; })); }
 
   // a table cell. After lift-off, less than the weight means the bar is slowing down: in grey
-  function pushCell(x, load) { return '<td' + (x != null && x >= 0 && x < 1 ? ' class="slow"' : '') + '>' + pushSay(x, load).replace(/ (N|×)$/, '') + '</td>'; }
+  function curveCell(x, load) { return '<td' + (x != null && x >= 0 && x < 1 ? ' class="slow"' : '') + '>' + curveSay(x, load).replace(/ (N|×)$/, '') + '</td>'; }
 
-  function pushMs(lo) { return lo == null || lo < 0 ? '–' : String(ms(lo)); }
+  function curveMs(lo) { return lo == null || lo < 0 ? '–' : String(ms(lo)); }
 
-  function pushSay(x, load) { return x == null ? '–' : load ? (x < 0 ? '&lt; ' : '') + Math.round((x < 0 ? 1 : x) * load * 9.80665) + ' N' : x < 0 ? '&lt; 1 ×' : x.toFixed(2) + ' ×'; }
+  function curveSay(x, load) { return x == null ? '–' : load ? (x < 0 ? '&lt; ' : '') + Math.round((x < 0 ? 1 : x) * load * 9.80665) + ' N' : x < 0 ? '&lt; 1 ×' : x.toFixed(2) + ' ×'; }
 
   // sets or recordings of one athlete -> one group per weight, light to heavy
-  function pushGroups(list) {
+  function curveGroups(list) {
     var G = [];
     list.forEach(function (s) {
       var g = G.filter(function (x) { return x.load === (s.load || null); })[0];
@@ -119,13 +122,13 @@
     });
     G.sort(function (a, b) { return (a.load || 0) - (b.load || 0); });
     G.forEach(function (g, i) {
-      g.col = 'var(--' + PUSHCOLS[i % PUSHCOLS.length] + ')'; g.dash = i >= PUSHCOLS.length ? '5 3' : '';
-      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = pushNums(g.reps); g.lift = pushLift(g.reps);
+      g.col = 'var(--' + CURVECOLS[i % CURVECOLS.length] + ')'; g.dash = i >= CURVECOLS.length ? '5 3' : '';
+      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = curveNums(g.reps); g.lift = curveLift(g.reps);
     });
     return G;
   }
 
-  function pushSvg(G, show) {
+  function curveSvg(G, show) {
     var W = 360, H = 246, L = 46, Rr = 10, T = 32, Bm = 26, KG = 9.80665, x1 = 0.8, y1 = 0, N = show === 'F';
     var unit = G.every(function (g) { return g.load; }), w = function (g) { return unit ? g.load * KG : 1; };
     if (N && !unit && G.length > 1) { G = G.filter(function (g) { return g.load; }); unit = true; }
@@ -133,53 +136,53 @@
     G.forEach(function (g) { if (N) y1 = Math.max(y1, w(g)); g.reps.forEach(function (r) { if (r.lo == null) return; if (r.end > x1) x1 = r.end; for (var k = r.i; k < r.a.length; k++) y1 = Math.max(y1, val(g, r, k)); }); });
     y1 = y1 * 1.06 || 1;
     var X = function (s) { return L + s / x1 * (W - L - Rr); }, Y = function (y) { return T + (1 - y / y1) * (H - T - Bm); };
-    var h = '<svg class="dchart pushgraph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from the beep, one line per push, one colour per weight">';
+    var h = '<svg class="dchart curvegraph" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from the beep, one line per push, one colour per weight">';
     h += '<text x="' + L + '" y="11" style="fill:var(--muted);font-size:11px">' + (N ? unit ? 'Force on the bar, N' : 'Force on the bar, × its weight' : 'Velocity, m/s') + '</text>';
     var ys = niceStep(y1 / 5), xs = niceStep(x1 / 5), v;
     for (v = 0; v <= y1; v += ys) h += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" style="stroke:var(--grid)"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--muted);font-size:11px">' + (N && unit ? Math.round(v) : v.toFixed(ys < 0.1 ? 2 : 1)) + '</text>';
     for (v = 0; v <= x1 + 1e-9; v += xs) h += '<text x="' + X(v).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" style="fill:var(--muted);font-size:11px">' + Math.round(v * 1000) + '</text>';
     h += '<text x="' + (L - 5) + '" y="' + (H - 10) + '" text-anchor="end" style="fill:var(--muted);font-size:11px">ms</text>';
     // the times that are read off
-    PUSH.at.forEach(function (s) { h += '<line y1="' + T + '" y2="' + (H - Bm) + '" x1="' + X(s).toFixed(1) + '" x2="' + X(s).toFixed(1) + '" style="stroke:var(--ink);opacity:.45"/><text x="' + X(s).toFixed(1) + '" y="' + (T - 5) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:600">' + Math.round(s * 1000) + '</text>'; });
+    CURVE.at.forEach(function (s) { h += '<line y1="' + T + '" y2="' + (H - Bm) + '" x1="' + X(s).toFixed(1) + '" x2="' + X(s).toFixed(1) + '" style="stroke:var(--ink);opacity:.45"/><text x="' + X(s).toFixed(1) + '" y="' + (T - 5) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:600">' + Math.round(s * 1000) + '</text>'; });
     G.forEach(function (g) {
       var st = 'fill="none" style="stroke:' + g.col + ';stroke-width:1.5;stroke-linejoin:round;opacity:.75', wait = 0;
       g.reps.forEach(function (r) {
         wait = Math.max(wait, r.lo == null ? x1 : r.lo); if (r.lo == null) return;
         var pts = N ? [X(r.lo).toFixed(1) + ',' + Y(w(g)).toFixed(1)] : [X(0).toFixed(1) + ',' + Y(0).toFixed(1), X(r.lo).toFixed(1) + ',' + Y(0).toFixed(1)];
         for (var k = r.i; k < r.a.length; k++) { var s = r.off + k / r.fs; if (s > r.lo) pts.push(X(s).toFixed(1) + ',' + Y(val(g, r, k)).toFixed(1)); }
-        h += '<polyline class="pushline" points="' + pts.join(' ') + '" ' + st + (g.dash ? ';stroke-dasharray:' + g.dash : '') + '"/>';
+        h += '<polyline class="curveline" points="' + pts.join(' ') + '" ' + st + (g.dash ? ';stroke-dasharray:' + g.dash : '') + '"/>';
       });
       // on the pins: somewhere below this level
-      if (N) h += '<line class="pushwait" x1="' + X(0).toFixed(1) + '" x2="' + X(wait).toFixed(1) + '" y1="' + Y(w(g)).toFixed(1) + '" y2="' + Y(w(g)).toFixed(1) + '" ' + st + ';stroke-dasharray:1.5 3.5"/>';
+      if (N) h += '<line class="curvewait" x1="' + X(0).toFixed(1) + '" x2="' + X(wait).toFixed(1) + '" y1="' + Y(w(g)).toFixed(1) + '" y2="' + Y(w(g)).toFixed(1) + '" ' + st + ';stroke-dasharray:1.5 3.5"/>';
     });
-    if (N) G.forEach(function (g) { PUSH.at.forEach(function (s, i) { if (g.num[i] != null && g.num[i] >= 0) h += '<circle cx="' + X(s).toFixed(1) + '" cy="' + Y(w(g) * g.num[i]).toFixed(1) + '" r="4.5" style="fill:' + g.col + ';stroke:var(--surface);stroke-width:1.5"/>'; }); });
+    if (N) G.forEach(function (g) { CURVE.at.forEach(function (s, i) { if (g.num[i] != null && g.num[i] >= 0) h += '<circle cx="' + X(s).toFixed(1) + '" cy="' + Y(w(g) * g.num[i]).toFixed(1) + '" r="4.5" style="fill:' + g.col + ';stroke:var(--surface);stroke-width:1.5"/>'; }); });
     return h + '</svg>';
   }
 
-  function pushGraph(G) {
-    var h = '<div class="pushhead"><div class="seg" role="group" aria-label="What the curves show">' + [['F', 'Force'], ['V', 'Velocity']].map(function (x) { return '<button type="button" data-push="' + x[0] + '" aria-pressed="' + (PUSH.show === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
-    h += '<div class="pushkey">' + G.map(function (g) { return '<span><i style="background:' + g.col + '"></i>' + esc(g.name) + '</span>'; }).join('') + '</div></div>';
-    return h + pushSvg(G, PUSH.show);
+  function curveGraph(G) {
+    var h = '<div class="curvehead"><div class="seg" role="group" aria-label="What the curves show">' + [['F', 'Force'], ['V', 'Velocity']].map(function (x) { return '<button type="button" data-curve="' + x[0] + '" aria-pressed="' + (CURVE.show === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="curvekey">' + G.map(function (g) { return '<span><i style="background:' + g.col + '"></i>' + esc(g.name) + '</span>'; }).join('') + '</div></div>';
+    return h + curveSvg(G, CURVE.show);
   }
 
-  function pushHead(first) { return '<table class="tbl"><thead><tr><th>' + first + '</th><th>Lift, ms</th>' + PUSH.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms</th>'; }).join('') + '<th>Peak</th></tr></thead><tbody>'; }
+  function curveHead(first) { return '<table class="tbl"><thead><tr><th>' + first + '</th><th>Lift, ms</th>' + CURVE.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms</th>'; }).join('') + '<th>Peak</th></tr></thead><tbody>'; }
 
-  // below the table of the day: all pin pushes of one athlete, one colour per weight
-  function dayPush(who) {
+  // below the table of the day: all force curve tests of one athlete, one colour per weight
+  function dayCurves(who) {
     var S = DAY.sets.filter(function (s) { return s.curves && s.curves.length; }); if (!S.length) return '';
     var has = function (nm) { return nm && S.some(function (s) { return s.who.toLowerCase() === nm.toLowerCase(); }); }, sh = dayShownSet();
     var nm = has(who) ? who : sh && has(sh.who) ? sh.who : S[S.length - 1].who;
     S = S.filter(function (s) { return s.who.toLowerCase() === nm.toLowerCase(); });
-    var G = pushGroups(S), W = G.filter(function (g) { return g.load; });
-    var h = '<h3 class="pushtitle">Pin push, ' + esc(S[0].who) + '</h3>' + pushGraph(G) + pushHead('Weight');
-    G.forEach(function (g) { h += '<tr><td><span class="pushdot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + pushMs(g.lift) + '</td>' + g.num.map(function (x) { return pushCell(x, g.load); }).join('') + '</tr>'; });
+    var G = curveGroups(S), W = G.filter(function (g) { return g.load; });
+    var h = '<h3 class="curvetitle">Squat, force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight');
+    G.forEach(function (g) { h += '<tr><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '</tr>'; });
     // the highest over the weights, bars that are slowing down left out; where no bar had lifted, the lightest weight is the bound
     if (W.length > 1) {
-      var top = PUSH.at.concat([0]).map(function (s, i) {
+      var top = CURVE.at.concat([0]).map(function (s, i) {
         var v = W.filter(function (g) { return g.num[i] != null && g.num[i] >= 1; }).map(function (g) { return g.num[i] * g.load; }), b = W.filter(function (g) { return g.num[i] === -1; });
         return v.length ? { v: Math.max.apply(null, v) } : b.length ? { v: b[0].load, below: true } : null;
       }), pk = top[top.length - 1];
-      var line = function (name, f) { return '<tr class="pushsum"><td>' + name + '</td><td></td>' + top.map(function (x) { return '<td>' + (x && !(x.below && pk && !pk.below && x.v >= pk.v) ? (x.below ? '&lt; ' : '') + f(x.v) : '–') + '</td>'; }).join('') + '</tr>'; };
+      var line = function (name, f) { return '<tr class="curvesum"><td>' + name + '</td><td></td>' + top.map(function (x) { return '<td>' + (x && !(x.below && pk && !pk.below && x.v >= pk.v) ? (x.below ? '&lt; ' : '') + f(x.v) : '–') + '</td>'; }).join('') + '</tr>'; };
       h += line('Highest', function (v) { return String(Math.round(v * 9.80665)); });
       if (pk && !pk.below) h += line('% of peak', function (v) { return Math.round(v / pk.v * 100) + '%'; });
     }
@@ -187,16 +190,16 @@
   }
 
   // the analysis of one recording
-  function pushHtml(B) {
+  function curveHtml(B) {
     var R = B.reps, h = '', left = B.left.length ? '<p class="empty">Left out: ' + esc(B.left.join('; ')) + '.</p>' : '';
-    if (!(DS.beeps || []).length) return '<p class="empty">This recording has no beep. Pin push measures from the beep: rest the bar on the pins, start recording, and press “Beep” for each push.</p>';
+    if (!(DS.beeps || []).length) return '<p class="empty">This recording has no beep. The force curve test measures from the beep: rest the bar on the pins, start recording, and press “Beep” for each push.</p>';
     if (!R.length) return '<p class="empty">No push could be read after ' + (B.beeps === 1 ? 'the beep' : 'the beeps') + '.</p>' + left;
-    var G = pushGroups([{ load: B.load, curves: pushCurves(R) }]), num = G[0].num;
+    var G = curveGroups([{ load: B.load, curves: curveKeep(R) }]), num = G[0].num;
     h += '<div class="stats">' + stat(R.length, '', R.length === 1 ? 'push' : 'pushes');
     if (G[0].lift >= 0) h += stat(ms(G[0].lift), 'ms', 'beep to lift');
-    PUSH.at.concat([0]).forEach(function (s, i) { var m = /^(.*) (N|×)$/.exec(pushSay(num[i], B.load)); h += stat(m ? m[1] : '–', m ? m[2] : '', i < PUSH.at.length ? 'force at ' + Math.round(s * 1000) + ' ms' : 'peak force'); });
-    h += '</div>' + pushGraph(G) + pushHead('Push') + R.map(function (r) {
-      return '<tr><td>' + r.no + '</td><td>' + pushMs(r.lo) + '</td>' + PUSH.at.map(function (s) { return pushCell(pushAt(r, s), B.load); }).join('') + pushCell(pushTop(r), B.load) + '</tr>';
+    CURVE.at.concat([0]).forEach(function (s, i) { var m = /^(.*) (N|×)$/.exec(curveSay(num[i], B.load)); h += stat(m ? m[1] : '–', m ? m[2] : '', i < CURVE.at.length ? 'force at ' + Math.round(s * 1000) + ' ms' : 'peak force'); });
+    h += '</div>' + curveGraph(G) + curveHead('Push') + R.map(function (r) {
+      return '<tr><td>' + r.no + '</td><td>' + curveMs(r.lo) + '</td>' + CURVE.at.map(function (s) { return curveCell(curveAt(r, s), B.load); }).join('') + curveCell(curveTop(r), B.load) + '</tr>';
     }).join('') + '</tbody></table>' + left;
     var pm = R.map(function (r) { return r.pm; }).filter(function (x) { return x != null; }), notes = ['Force on the bar, at times after the beep; the large numbers are the median push. “&lt;” means that the bar had not lifted by then, so the push was below its weight. Grey: the bar was already slowing down near the top. Times include the reaction.'];
     if (pm.length === R.length) notes.push('The beep is placed to ± ' + Math.max(1, ms(Math.max.apply(null, pm))) + ' ms; where the curve is steep, that moves the force too.');
@@ -205,7 +208,9 @@
     return h + '<p class="empty">' + notes.join(' ') + '</p>';
   }
 
+  $('curveBtn').addEventListener('click', function () { AN.curve = !AN.curve; changed(); });
+
   document.addEventListener('click', function (ev) {
-    var b = ev.target && ev.target.closest ? ev.target.closest('[data-push]') : null; if (!b) return;
-    PUSH.show = b.getAttribute('data-push'); renderDay(); if (DS) renderAnalysis();
+    var b = ev.target && ev.target.closest ? ev.target.closest('[data-curve]') : null; if (!b) return;
+    CURVE.show = b.getAttribute('data-curve'); renderDay(); if (DS) renderAnalysis();
   });

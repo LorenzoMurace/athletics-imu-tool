@@ -273,7 +273,8 @@
     $('methodSeg').style.display = AN.mode === 'steps' && AN.place === 'trunk' ? '' : 'none';
     $('lvlBox').style.display = AN.mode === 'steps' && AN.place === 'trunk' && AN.method !== 'benson' ? '' : 'none';
     lvlShow();
-    var sq = AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump');
+    var sq = AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump') && !curveOn();
+    $('curveBox').style.display = AN.mode === 'bar' && AN.lift === 'squat' ? '' : 'none'; $('curveBtn').setAttribute('aria-pressed', AN.curve ? 'true' : 'false');
     $('loadLabel').textContent = AN.mode === 'steps' ? 'Sled load' : AN.lift === 'lpss' ? 'Moving mass' : 'Load';
     $('liftSeg').style.display = AN.mode === 'bar' ? '' : 'none';
     $('thrBox').style.display = sq || (AN.mode === 'steps' && AN.place !== 'thigh') ? '' : 'none';
@@ -404,11 +405,11 @@
     if (AN.mode === 'bar' && VEL.plate && VEL.plate.applied) L.push('Sensor on a plate, ' + (VEL.plate.dist * 100).toFixed(1) + ' cm from the bar axis (from ' + VEL.plate.turns.toFixed(1) + ' turns of spin at rest); the spin is taken out of the velocities');
     if (AN.mode === 'bar' && res.bar && res.bar.reps.length) {
       var BB = res.bar;
-      L.push(BB.reps.length + (BB.lift === 'squat' ? ' squats' : BB.lift === 'jump' ? ' jump squats' : BB.lift === 'snatch' ? ' snatches' : BB.lift === 'lpss' ? ' leg press pushes' : BB.lift === 'push' ? ' pin pushes' : ' lifts') + (BB.load ? (BB.lift === 'lpss' ? ', moving mass ' : ' at ') + BB.load + ' kg' : '') + (BB.lift === 'lpss' && BB.lpss.incline != null ? ', rail incline ' + Math.round(BB.lpss.incline) + '°' : ''));
+      L.push(BB.reps.length + (BB.curve ? ' pushes, squat force curve test' : BB.lift === 'squat' ? ' squats' : BB.lift === 'jump' ? ' jump squats' : BB.lift === 'snatch' ? ' snatches' : BB.lift === 'lpss' ? ' leg press pushes' : ' lifts') + (BB.load ? (BB.lift === 'lpss' ? ', moving mass ' : ' at ') + BB.load + ' kg' : '') + (BB.lift === 'lpss' && BB.lpss.incline != null ? ', rail incline ' + Math.round(BB.lpss.incline) + '°' : ''));
       BB.reps.forEach(function (r, i) {
         var x = (BB.lift === 'lpss' ? 'Push ' : 'Rep ') + (i + 1) + ': ';
         if (BB.lift === 'lpss') { L.push(x + 'push ' + ms(r.push) + ' ms, to peak ' + ms(r.tpk) + ' ms, release ' + r.v.toFixed(2) + ' m/s' + (r.air != null ? ', air ' + ms(r.air) + ' ms' : '') + (BB.load ? ', peak force ' + Math.round(r.Fpk) + ' N, mean ' + Math.round(r.Fmean) + ' N, impulse ' + r.Imp.toFixed(0) + ' N·s' : ', peak force ' + r.fpk.toFixed(2) + ' sled weights')); return; }
-        if (BB.lift === 'push') { L.push(x.replace('Rep ', 'Beep ').replace(/\d+/, r.no) + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat(PUSH.at.map(function (s) { return pushSay(pushAt(r, s), BB.load) + ' at ' + Math.round(s * 1000) + ' ms'; }), ['peak ' + pushSay(pushTop(r), BB.load)]).join(', ').replace(/&lt;/g, '<')); return; }
+        if (BB.curve) { L.push(x.replace('Rep ', 'Beep ').replace(/\d+/, r.no) + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat(CURVE.at.map(function (s) { return curveSay(curveAt(r, s), BB.load) + ' at ' + Math.round(s * 1000) + ' ms'; }), ['peak ' + curveSay(curveTop(r), BB.load)]).join(', ').replace(/&lt;/g, '<')); return; }
         if (BB.lift === 'jump') x += 'take-off ' + r.vto.toFixed(2) + ' m/s, flight ' + (r.flight != null ? ms(r.flight) + ' ms' : 'not found') + ', height ' + (r.hF != null ? (r.hF * 100).toFixed(1) + ' cm from flight time / ' : '') + (r.hV * 100).toFixed(1) + ' cm from take-off velocity' + (r.hDiff ? ' (heights disagree)' : '') + ', depth ' + (r.depth * 100).toFixed(0) + ' cm, descent ' + r.down.toFixed(2) + ' s, push ' + r.time.toFixed(2) + ' s, mean ' + r.mean.toFixed(2) + ' m/s, propulsive ' + r.prop.toFixed(2) + ', peak ' + r.peak.toFixed(2) + ' m/s';
         else if (BB.lift === 'snatch') x += 'peak ' + r.peak.toFixed(2) + ' m/s, peak height ' + (r.height * 100).toFixed(0) + ' cm' + (r.caught ? ', drop ' + (r.drop * 100).toFixed(0) + ' cm, catch ' + (r.catchH * 100).toFixed(0) + ' cm, finish ' + (r.finishH * 100).toFixed(0) + ' cm, recovery ' + r.recMean.toFixed(2) + ' m/s' : ', no catch found');
         else {
@@ -517,7 +518,7 @@
     if (!B) return '<p class="empty">This mode needs both acceleration and rotation data.</p>';
     var R = B.reps, sq = B.lift === 'squat', sn = B.lift === 'snatch', cm = function (x) { return (x * 100).toFixed(0) + ' cm'; };
     if (B.lift === 'lpss') return lpssHtml(B);
-    if (B.lift === 'push') return pushHtml(B);
+    if (B.curve) return curveHtml(B);
     if (B.lift === 'jump') return jumpHtml(B);
     if (!R.length) {
       if (sq) return '<p class="empty">No squat found. A rep is a descent of at least ' + cm(B.depthThr) + ' followed by a rise. Lower the depth with the − button, or stand still for a moment before the set so the velocity can be set to zero.</p>';

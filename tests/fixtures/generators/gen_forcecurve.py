@@ -1,6 +1,6 @@
-"""Regenerates tests/fixtures/sim-pinpush-20.txt, -60.txt, -100.txt and -160.txt (WitMotion .txt format with the
+"""Regenerates tests/fixtures/sim-forcecurve-20.txt, -60.txt, -100.txt and -160.txt (WitMotion .txt format with the
 page's Beep and Sync columns). Run from the repo root:
-    python3 tests/fixtures/generators/gen_pinpush.py
+    python3 tests/fixtures/generators/gen_forcecurve.py
 160 kg is more than the 1500 N of this athlete, so it never lifts. Prints the true values the regression suite checks against.
 
 A bar on pins, pushed at a beep, three times per weight. After a reaction (170-230 ms, different each
@@ -45,7 +45,7 @@ def make(mass):
         for q in range(7):
             ask = b + 0.02 + 0.2*q; sync[math.ceil((ask + rng.uniform(0.008, 0.015))*fs)] = ask
     bi = 0
-    with open(os.path.join(OUT, 'sim-pinpush-%d.txt' % mass), 'w', encoding='utf-8', newline='') as fo:
+    with open(os.path.join(OUT, 'sim-forcecurve-%d.txt' % mass), 'w', encoding='utf-8', newline='') as fo:
         fo.write('time\tDeviceName\tAccX(g)\tAccY(g)\tAccZ(g)\tAsX(°/s)\tAsY(°/s)\tAsZ(°/s)\tAngleX(°)\tAngleY(°)\tAngleZ(°)\tBeep\tSync\r\n')
         for k in range(N):
             at = arr[k//10]; bp = ''

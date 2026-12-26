@@ -661,7 +661,7 @@ async def case_ui(P, c):
     rd = await P.pg.inner_text('.p3-read')
     report(c, '3D view shows speed readout', 'm/s' in rd, rd[:60])
     for sel in ['.p3 button[aria-label="Zoom in"]', '.p3 button[aria-label="Zoom out"]', '.p3 button[aria-label="Reset zoom and position"]', '[data-method="fall"]', '[data-method="benson"]', '[data-lift="squat"]', '[data-lift="jump"]',
-                '[data-lift="snatch"]', '[data-lift="lpss"]', '[data-lift="push"]', '[data-lift="up"]', '[data-place="thigh"]']:
+                '[data-lift="snatch"]', '[data-lift="lpss"]', '[data-lift="up"]', '[data-place="thigh"]']:
         report(c, 'control exists ' + sel, await P.pg.locator(sel).count() == 1)
     report(c, 'two contact rules are offered, and Lee 2010 is not one of them', await P.pg.locator('[data-method]').count() == 2 and await P.pg.locator('[data-method="lee"]').count() == 0 and 'Lee' not in await P.pg.inner_text('body'))
     report(c, 'lifting mode button reads Lifting', (await P.pg.inner_text('[data-mode="bar"]')).strip() == 'Lifting')
@@ -820,8 +820,8 @@ async def case_beep(P, c):
     report(c, 'a recording without beeps is saved as before', 'Beep' not in old and (await P.state('window.__viewer.beeps()'))['t'] == [])
 
 
-async def case_pinpush(P, c):
-    """A bar on pins pushed at a beep, 20 / 60 / 100 / 160 kg; true values from generators/gen_pinpush.py."""
+async def case_forcecurve(P, c):
+    """A bar on pins pushed at a beep, 20 / 60 / 100 / 160 kg; true values from generators/gen_forcecurve.py."""
     # per weight: force at 300, 500 and 700 ms after each beep (None: not lifted yet), peak force
     T = {20: ([356, 356, 356], [244, 201, 177], [31, 37, 41], 356), 60: ([993, 796, 891], [835, 1068, 1068], [115, 89, 94], 1068), 100: ([None, 991, None], [1371, 1404, 1387], [406, 509, 438], 1435), 160: ([None] * 3, [None] * 3, [None] * 3, None)}
     LIFT = {20: [216.3, 200.9, 190.9], 60: [229.9, 269.1, 251.9], 100: [333.4, 297.8, 317.5]}
@@ -829,9 +829,11 @@ async def case_pinpush(P, c):
     await P.pg.evaluate('window.__viewer.set(null, null)')
     num = lambda s: None if '<' in s else float(s)
     for kg in (60, 20, 160, 100):          # not in order: the page sorts by weight
-        await P.open(os.path.join(FIX, 'sim-pinpush-%d.txt' % kg))
+        await P.open(os.path.join(FIX, 'sim-forcecurve-%d.txt' % kg))
         await P.click('[data-mode="bar"]')
-        await P.click('[data-lift="push"]')
+        await P.click('[data-lift="squat"]')
+        if await P.pg.get_attribute('#curveBtn', 'aria-pressed') != 'true':
+            await P.click('#curveBtn')
         await P.pg.fill('#whoName', 'Anna')
         await P.pg.fill('#barLoad', str(kg))
         await P.pg.wait_for_timeout(150)
@@ -851,8 +853,8 @@ async def case_pinpush(P, c):
             truth(c, '%d kg: peak force (N)' % kg, max(num(r[5]) for r in rows), T[kg][3], T[kg][3] * 0.03)
             report(c, '%d kg: lift-off within the stated ± of the beep, plus 5 ms' % kg, all(r['pm'] is not None and abs(r['lo'] * 1000 - x) <= r['pm'] * 1000 + 5 for r, x in zip(reps, LIFT[kg])))
         await P.click('#dayAdd')
-    await P.shot('pinpush-analysis', '#analysis')
-    g = await P.pg.evaluate('''() => { const d = document.getElementById('dayPush'), L = [...d.querySelectorAll('.pushline')].map(x => x.style.stroke);
+    await P.shot('forcecurve-analysis', '#analysis')
+    g = await P.pg.evaluate('''() => { const d = document.getElementById('dayCurves'), L = [...d.querySelectorAll('.curveline')].map(x => x.style.stroke);
       return { lines: L.length, colours: new Set(L).size, below: d.getBoundingClientRect().top >= document.getElementById('dayTable').getBoundingClientRect().bottom - 1,
         rows: [...d.querySelectorAll('tbody tr')].map(r => [...r.cells].map(x => x.innerText.trim())), wide: document.documentElement.scrollWidth, table: document.getElementById('dayTable').innerText }; }''')
     report(c, 'the graph under the table of the day has nine curves in three colours', g['lines'] == 9 and g['colours'] == 3 and g['below'], str((g['lines'], g['colours'], g['below'])))
@@ -860,20 +862,32 @@ async def case_pinpush(P, c):
     report(c, '100 kg had mostly not lifted by 300 ms; bars that slow down at 700 ms are left out of the highest', g['rows'][2][2] == '< 981' and g['rows'][4][4] in ('–', '< 1569') and g['rows'][5][4] == '–' and g['rows'][5][5] == '100%')
     report(c, 'the weight that never lifted is in the table of the day as less than its weight', '< 1569' in g['table'])
     truth(c, 'no sideways scrolling at 390 px', g['wide'], 390, 0)
-    await P.shot('pinpush-force', '#dayPush')
-    await P.shot('pinpush-table', '#dayTable')
-    await P.pg.locator('#dayPush [data-push="V"]').click()
+    await P.shot('forcecurve-force', '#dayCurves')
+    await P.shot('forcecurve-table', '#dayTable')
+    await P.pg.locator('#dayCurves [data-curve="V"]').click()
     await P.pg.wait_for_timeout(150)
-    report(c, 'the graph switches to velocity', 'Velocity, m/s' in await P.pg.inner_text('#dayPush'))
-    await P.pg.locator('#dayPush [data-push="F"]').click()
+    report(c, 'the graph switches to velocity', 'Velocity, m/s' in await P.pg.inner_text('#dayCurves'))
+    await P.pg.locator('#dayCurves [data-curve="F"]').click()
     o = json.loads(await P.pg.evaluate('window.__viewer.daySets("Anna")'))
     report(c, 'the sets file keeps the curves', all(len(s['curves']) == 3 for s in o['sets']))
     txt = await P.pg.evaluate('window.__viewer.dayText() + window.__viewer.dayCsv()')
     report(c, 'the summary says "less than the weight" and holds no broken numbers', '< 1569 N at 300 ms' in txt and 'not lifted' in txt and 'lifted at ' in txt and 'NaN' not in txt and 'undefined' not in txt and 'null' not in txt, txt[:200])
+    # the switch belongs to Squat: gone on another lift, and off again Squat counts squats
+    await P.click('[data-lift="snatch"]')
+    report(c, 'the switch shows with Squat only', await P.pg.is_hidden('#curveBtn') and not (await P.state())['an']['bar'].get('curve'))
+    await P.click('[data-lift="squat"]')
+    report(c, 'and is still on when Squat comes back', (await P.state())['an']['bar'].get('curve') is True)
+    # a squat set and a test set of the day bring their own switch back
+    await P.click('#curveBtn')
+    await P.pg.wait_for_timeout(100)
+    report(c, 'turning the switch off leaves the set of the day alone', (await P.pg.inner_text('#dayAdd')) == 'Update this set' and len(await P.pg.query_selector_all('#dayCurves .curveline')) == 9)
+    await P.pg.locator('#dayTable tr[data-id]').first.click()
+    await P.pg.wait_for_timeout(300)
+    report(c, 'showing a test set turns the switch on', await P.pg.get_attribute('#curveBtn', 'aria-pressed') == 'true')
     # without a beep the page says what is missing
     await P.open(os.path.join(FIX, 'sim-bar.txt'))
     report(c, 'a recording without a beep says so', 'has no beep' in await P.pg.inner_text('#metrics'))
-    await P.click('[data-lift="squat"]')
+    await P.click('#curveBtn')
     await P.pg.evaluate('window.__viewer.dayClear()')
     await P.pg.fill('#whoName', '')
     await P.pg.fill('#barLoad', '')
@@ -882,7 +896,7 @@ async def case_pinpush(P, c):
 CASES = [('sample', case_sample), ('velocity', case_velocity), ('thigh', case_thigh), ('bar-any', case_bar_any),
          ('snatch', case_snatch), ('snatch-plate', case_snatch_plate), ('jumpsquat', case_jumpsquat), ('legpress', case_legpress), ('squats', case_squats),
          ('run-lower-back', case_run_lower_back), ('ankle', case_ankle), ('jumps', case_jumps), ('shared-contact', case_shared_contact), ('lee', case_lee), ('sprint', case_sprint), ('day', case_day),
-         ('legpress-on-leg', case_legpress_on_leg), ('ui', case_ui), ('beep', case_beep), ('pinpush', case_pinpush)]
+         ('legpress-on-leg', case_legpress_on_leg), ('ui', case_ui), ('beep', case_beep), ('forcecurve', case_forcecurve)]
 
 
 async def main():

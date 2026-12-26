@@ -187,9 +187,9 @@ or one run with the ankle sensor) would remove the offset. This fits the planned
 | Leg press pad, peak RFD (10 ms window) | 31.3 / 41.9 / 52.7 kN/s vs true peak dF/dt 31.2 / 42.1 / 53.2 (within 1%); the former 20 ms window gave 30.8 / 41.3 / 51.5. The simulated pushes are smooth, so this shows the window is unbiased, not how it behaves on noisy real pushes |
 | Jump squat, 3 reps, 60 kg entered (`sim-jumpsquat.txt`) | take-off velocity 1.204 / 1.504 / 1.776 vs 1.2 / 1.5 / 1.8 m/s; flight 245 / 305 / 366 vs 245 / 306 / 367 ms; height from flight 7.4 / 11.4 / 16.4 vs 7.3 / 11.5 / 16.5 cm; from take-off velocity 7.4 / 11.5 / 16.1 cm; depth 35.2 / 39.7 / 45.4 vs 35 / 40 / 45 cm. One simulation, rules not tuned on it except the local velocity sum (§9a), which was added after the first run showed +0.10 m/s on rep 1. Not a test on real data |
 
-## Pin push, simulation only (2026-12-26)
+## Squat, force curve test, simulation only (2026-12-26)
 
-Fixtures `sim-pinpush-20`, `-60`, `-100` and `-160.txt`: one simulated athlete (1500 N maximum, time
+Fixtures `sim-forcecurve-20`, `-60`, `-100` and `-160.txt`: one simulated athlete (1500 N maximum, time
 constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
 
 | Measure | Result against the known answer |
@@ -202,7 +202,7 @@ constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
 
 The lift-off rule was chosen on this fixture, after a fixed level (0.02 g on a 25 Hz copy) had put
 100 kg 12 ms late against 20 kg. It was then checked on six other simulated athletes
-(`gen_pinpush.py`; maxima 1100–2600 N, time constants 0.06–0.30 s): errors of the difference from
+(`gen_forcecurve.py`; maxima 1100–2600 N, time constants 0.06–0.30 s): errors of the difference from
 20 kg were −1.7 to +2.6 ms at 60 kg and −5.6 to +6.1 ms at 100 kg (five athletes; the sixth could not
 lift 100 kg by 5 cm). The simulated bar is rigid: bending on the pins, rattling plates and pushes that
 start before the beep are not covered.

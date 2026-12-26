@@ -71,7 +71,7 @@ Validation against the published running dataset: see `validation/README.md` (ne
 |---|---|
 | `src/template.html` | page markup and CSS; placeholders for the scripts and the embedded sample |
 | `src/core.js` | file readers (.txt, .wplay), time-axis rebuild, dataset building; also runs in Node |
-| `src/ui/` | the page, one module per concern, joined by `build.py` in the order of its `MODULES` list: `util`, `state`, `plot`, `controls`, `steps`, `jumps`, `orientation`, `velocity`, `lifts`, `legpress`, `push`, `analysis`, `view3d`, `files`, `beep`, `live`, `day`, `main` (wiring) |
+| `src/ui/` | the page, one module per concern, joined by `build.py` in the order of its `MODULES` list: `util`, `state`, `plot`, `controls`, `steps`, `jumps`, `orientation`, `velocity`, `lifts`, `legpress`, `forcecurve`, `analysis`, `view3d`, `files`, `beep`, `live`, `day`, `main` (wiring) |
 | `build.py` | joins template, core and the `src/ui/` modules into `interface.html`, embeds `sample/sample-recording.wplay` |
 | `tests/regression.py`, `tests/expected.json` | browser regression suite and its golden values |
 | `tests/fixtures/` | simulated recordings with known answers, and their generators |

@@ -18,7 +18,7 @@ GitHub Pages and add it to the phone's home screen.
 | Rapidity drills | thigh | cycle rate, range of motion, knee-lift angle, rotation speeds |
 | Jumps | lower back | contact, flight, height from flight time, reactive strength index |
 | Squat, jump squat, snatch, any lift | barbell or plate | mean, propulsive and peak velocity, velocity loss, depth, flight and take-off velocity, pull and catch heights, force and power from the load, power-against-time plots |
-| Pin push (a bar on pins, pushed at a beep) | barbell | time from the beep to the lift, force at 300, 500 and 700 ms, peak force; curves of several weights superimposed |
+| Squat, force curve test (from pins, at a beep) | barbell | time from the beep to the lift, force at 300, 500 and 700 ms, peak force; curves of several weights superimposed |
 | Leg press, push and release | sled | push time, release speed, force profile, peak and mean force, impulse, rate of force development, power |
 
 In a training session the sensor is paired once; the only inputs are the athlete's name (from a

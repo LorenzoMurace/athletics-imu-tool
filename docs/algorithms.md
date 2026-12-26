@@ -16,7 +16,7 @@ Every rule the page uses, with its parameters and the reason for them. Function 
 9. Lifting: Squat, Snatch, Any lift
 9a. Lifting: Jump squat
 10. Lifting: LPSS, leg press push and release
-10a. Lifting: Pin push, force against time from a beep
+10a. Lifting: Squat, force curve test
 11. 3D view and Forward/Side axes
 12. Things tried and rejected
 13. Training day: the number per rep
@@ -523,10 +523,12 @@ time 7–11 ms long, air-time speed within ~5%. On the leg-press recordings take
 at up to 340 °/s and moved far less than the pad (0.15 vs ~1 m/s), so leg placement cannot give
 force.
 
-## 10a. Lifting: Pin push (`push.js`: `pinPush`, `pushAt`, `dayPush`, `pushSvg`; 2026-12-26)
+## 10a. Lifting: Squat, force curve test (`AN.curve`; `forcecurve.js`: `forceCurve`, `curveAt`, `dayCurves`, `curveSvg`; 2026-12-26)
 
-A bar resting on pins is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
-time from the beep to lift-off, the force on the bar 300, 500 and 700 ms after the beep (`PUSH.at`),
+A switch of Squat. The squat starts from pins, without a descent (a concentric-only squat,
+as in Suchomel et al. 2018, Sports): the
+resting bar is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
+time from the beep to lift-off, the force on the bar 300, 500 and 700 ms after the beep (`CURVE.at`),
 and the peak force. While the bar lies on the pins the sensor registers nothing, so the push is only
 known to be below the bar's weight (“< weight”). After lift-off, force = load × g × (vertical
 acceleration / gravity).
@@ -553,7 +555,7 @@ acceleration / gravity).
 
 Times include the reaction, about 200 ms, which is why the first force is read at 300 ms. An error in
 the position of the beep changes the force where the curve is steep: about 65 N per 10 ms for the
-simulated 60 kg at 300 ms. Accuracy: validation.md, “Pin push” (simulation only).
+simulated 60 kg at 300 ms. Accuracy: validation.md, “Squat, force curve test” (simulation only).
 
 ## 11. 3D view and Forward/Side axes
 

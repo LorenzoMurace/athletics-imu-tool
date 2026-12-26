@@ -28,9 +28,9 @@
       if (B.lift === 'lpss') M = { kind: 'LPSS release speed', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.v; }), power: B.load ? R.map(function (r) { return r.Ppk; }) : null };
       else if (B.lift === 'snatch') M = { kind: 'Snatch peak velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.peak; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       // each weight is a kind of its own, compared only with itself; a weight that never left the pins counts as "less than the weight"
-      else if (B.lift === 'push') {
+      else if (B.curve) {
         var W = B.load ? B.load * 9.80665 : 1, up = R.filter(function (r) { return r.lo != null; });
-        M = { kind: 'Pin push ' + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: pushCurves(R), count: R.length };
+        M = { kind: 'Force curve test ' + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: curveKeep(R), count: R.length };
       }
       else M = { kind: (B.lift === 'jump' ? 'Jump squat' : B.lift === 'squat' ? 'Squat' : 'Lift') + ' mean velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.mean; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       M.load = B.load || null;
@@ -60,11 +60,11 @@
         add('push time', mn(R.map(function (r) { return r.push * 1000; })), 'ms', 0, true);
         add('peak speed in the push', mn(R.map(function (r) { return r.vmax; })), 'm/s', 2);
         if (B.load) { add('peak force', mn(R.map(function (r) { return r.Fpk; })), 'N', 0); add('peak power', mn(R.map(function (r) { return r.Ppk; })), 'W', 0); }
-      } else if (B.lift === 'push') {
-        var lift = pushLift(R); if (lift >= 0) add('beep to lift', lift * 1000, 'ms', 0, true);
-        pushNums(R).slice(0, -1).forEach(function (x, i) {
+      } else if (B.curve) {
+        var lift = curveLift(R); if (lift >= 0) add('beep to lift', lift * 1000, 'ms', 0, true);
+        curveNums(R).slice(0, -1).forEach(function (x, i) {
           if (x == null) return;
-          add('force at ' + Math.round(PUSH.at[i] * 1000) + ' ms', Math.abs(x) * (B.load ? B.load * 9.80665 : 1), B.load ? 'N' : '×', B.load ? 0 : 2);
+          add('force at ' + Math.round(CURVE.at[i] * 1000) + ' ms', Math.abs(x) * (B.load ? B.load * 9.80665 : 1), B.load ? 'N' : '×', B.load ? 0 : 2);
           if (x < 0) E[E.length - 1].below = true;
         });
       } else if (B.lift === 'snatch') {
@@ -111,14 +111,14 @@
 
   function daySig() {
     var w = windowIdx();
-    return { mode: AN.mode, place: AN.place, lift: AN.lift, method: AN.method, thMode: AN.thMode, thMargin: AN.thMargin, thr: AN.mode === 'steps' && AN.place !== 'thigh' ? AN.thr : null, depth: AN.depth,
+    return { mode: AN.mode, place: AN.place, lift: AN.lift, curve: curveOn(), method: AN.method, thMode: AN.thMode, thMargin: AN.thMargin, thr: AN.mode === 'steps' && AN.place !== 'thigh' ? AN.thr : null, depth: AN.depth,
       load: parseFloat($('barLoad').value) > 0 ? parseFloat($('barLoad').value) : null, trial: trialNow(), stop: stopNow(), mark: markNow(), win: w[2] ? [DS.t[w[0]], DS.t[w[1]]] : null, rest: !!VEL.rest, level: !!VEL.level };
   }
 
   // the settings as one text; without the contact rule and its level when rule is false
   function daySigKey(g, rule) {
     var steps = g.mode === 'steps', bar = g.mode === 'bar';
-    return [g.mode, steps ? g.place : '', bar ? g.lift : '', steps && g.place === 'trunk' && rule ? [g.method, g.method === 'benson' ? '' : g.thMode, g.method !== 'benson' && g.thMode === 'manual' ? g.thMargin : ''].join('/') : '', steps ? g.thr : '', bar ? g.depth : '', bar || (steps && g.trial) ? g.load : '', steps ? g.trial : '',
+    return [g.mode, steps ? g.place : '', bar ? g.lift + (g.curve ? ' curve' : '') : '', steps && g.place === 'trunk' && rule ? [g.method, g.method === 'benson' ? '' : g.thMode, g.method !== 'benson' && g.thMode === 'manual' ? g.thMargin : ''].join('/') : '', steps ? g.thr : '', bar ? g.depth : '', bar || (steps && g.trial) ? g.load : '', steps ? g.trial : '',
       g.win ? g.win[0].toFixed(3) + '-' + g.win[1].toFixed(3) : '', bar ? '' : g.rest, bar ? '' : g.level, steps ? g.stop || '' : '', steps && g.mark ? g.mark.d + '/' + g.mark.t : ''].join('|');
   }
 
@@ -128,7 +128,7 @@
 
   function dayUpdateSet(set, auto) {
     var M = dayMetric(); if (!M) { if (!auto) toast('Nothing to count in this recording with the current setting.'); return false; }
-    set.mode = AN.mode; set.place = AN.place; set.lift = AN.lift; set.method = AN.method; set.load = M.load || null; set.trial = M.trial || null; set.trialTime = M.trialTime || null; set.sled = !!M.sled;
+    set.mode = AN.mode; set.place = AN.place; set.lift = AN.lift; set.curve = curveOn(); set.method = AN.method; set.load = M.load || null; set.trial = M.trial || null; set.trialTime = M.trialTime || null; set.sled = !!M.sled;
     set.kind = M.kind; set.unit = M.unit; set.dec = M.dec; set.lower = !!M.lower; set.values = M.values; set.power = M.power || null; set.best = M.best; set.mean = M.mean; set.count = M.n; set.extra = M.extra || []; set.curves = M.curves || null; set.below = !!M.below;
     set.summary = summaryText(); set.sig = daySig(); set.saved = null;
     dayStore(); renderDay();
@@ -147,7 +147,7 @@
     // every setting of the same kind of analysis is followed (maintainer, 2026-12-20): the set and its
     // summary always say what is on screen. A different mode, placement or lift is not: that is
     // looking at the recording another way, and waits for "Update this set".
-    if (now.mode === set.sig.mode && now.place === set.sig.place && now.lift === set.sig.lift) { dayUpdateSet(set, true); return; }
+    if (now.mode === set.sig.mode && now.place === set.sig.place && now.lift === set.sig.lift && now.curve === !!set.sig.curve) { dayUpdateSet(set, true); return; }
     dayButton();
   }
 
@@ -165,7 +165,7 @@
     var M = dayMetric(); if (!M) { if (!auto) toast('Nothing to count in this recording with the current setting.'); return null; }
     var when = DS.startMs === DS.startMs ? localMs(DS.startMs, DS.naiveTime) : Date.now(), n = DAY.sets.filter(function (s) { return s.who.toLowerCase() === who.toLowerCase(); }).length + 1;
     var fromFile = FILE && FILE !== 'Live recording', set = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), who: who, n: n, when: when, mode: AN.mode, place: AN.place, lift: AN.lift, method: AN.method,
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), who: who, n: n, when: when, mode: AN.mode, place: AN.place, lift: AN.lift, curve: curveOn(), method: AN.method,
       load: M.load || null, trial: M.trial || null, trialTime: M.trialTime || null, sled: !!M.sled, sig: daySig(), kind: M.kind, unit: M.unit, dec: M.dec, lower: !!M.lower, values: M.values, power: M.power || null, best: M.best, mean: M.mean, count: M.n, extra: M.extra || [], curves: M.curves || null, below: !!M.below,
       summary: summaryText(), file: fromFile ? FILE : dayFileName(who, n, when, M.load, M.trial), saved: fromFile ? FILE : null, dev: SHOWN };
     if (!DAY.sets.length) DAY.date = dayToday();
@@ -237,7 +237,7 @@
   // what one value of a set is called: a step when running, a rep otherwise
   function dayReps(s) { return s.mode === 'steps' && s.place !== 'thigh' ? (s.place === 'leg' ? 'strides' : 'steps') : 'reps'; }
 
-  function dayWhat(s) { return s.kind.replace(/^(Pin push).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
+  function dayWhat(s) { return s.kind.replace(/^(Force curve test).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
 
   function renderDay() {
     var who = $('whoName').value.trim(), names = [], seen = {}, has = DAY.sets.length > 0;
@@ -267,7 +267,7 @@
     });
     $('dayChart').innerHTML = has ? dayCharts() : '';
     $('dayTable').innerHTML = has ? dayTable() : '';
-    $('dayPush').innerHTML = has ? dayPush(who) : '';
+    $('dayCurves').innerHTML = has ? dayCurves(who) : '';
     Array.prototype.forEach.call($('dayTable').querySelectorAll('tr[data-id]'), function (tr) {
       tr.addEventListener('click', function () { var st = DAY.sets.filter(function (s) { return s.id === tr.getAttribute('data-id'); })[0]; if (st) dayShow(st); });
     });
@@ -329,7 +329,7 @@
     // sets sit at even steps in the order they were made (clock times as labels), so files from
     // other days and long breaks do not squash the chart
     var order = DAY.sets.slice().sort(function (a, b) { return a.when - b.when; }), NS = order.length;
-    if (!kinds.length) return '';                  // pin pushes have their own graph (dayPush)
+    if (!kinds.length) return '';                  // force curve tests have their own graph (dayCurves)
     kinds.forEach(function (kind) {
       var S = DAY.sets.filter(function (s) { return s.kind === kind; }), y0 = Infinity, y1 = -Infinity;
       S.forEach(function (s) { s.values.forEach(function (v) { if (v < y0) y0 = v; if (v > y1) y1 = v; }); });
@@ -367,12 +367,14 @@
 
   function dayShow(set) {
     if (!set.dev) return;
+    // sets of 26 December 2026, when the force curve test was a lift of its own
+    if (set.lift === 'push') { set.lift = 'squat'; set.curve = true; if (set.sig) { set.sig.lift = 'squat'; set.sig.curve = true; } }
     // the buttons pressed here act on the recording still on screen: its set must not follow them
     DAY.busy = true;
     try {
       DEVICES = [set.dev]; FILE = set.file; IS_SAMPLE = false;
       var press = function (attr, val) { var b = document.querySelector('[' + attr + '="' + val + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
-      press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') press('data-lift', set.lift);
+      press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') { press('data-lift', set.lift); if (set.lift === 'squat' && !!AN.curve !== !!set.curve) $('curveBtn').click(); }
       $('barLoad').value = set.load || ''; $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
       var g = set.sig;
       if (g) { AN.thMode = g.thMode; AN.thMargin = g.thMargin; VEL.rest = g.rest; VEL.restSet = true; VEL.level = g.level; }

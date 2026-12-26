@@ -174,12 +174,12 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .seg { display: inline-flex; box-shadow: inset 0 0 0 1px var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { background: transparent; height: 34px; padding: 0 12px; border-radius: 0; font-size: 15px; font-weight: 500; }
 #liftSeg { flex-wrap: wrap; }
-.pushtitle { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
-.pushhead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
-.pushkey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
-.pushkey i, .pushdot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
+.curvetitle { margin: 16px 0 0; font-size: 16px; font-weight: 600; }
+.curvehead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
+.curvekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
+.curvekey i, .curvedot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
 .tbl td.slow { color: var(--muted); }
-.tbl tr.pushsum td { font-weight: 600; }
+.tbl tr.curvesum td { font-weight: 600; }
 .dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .thr { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 2px; font-size: 15px; }
@@ -263,7 +263,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
     <div id="dayPanel"></div>
     <div id="dayChart"></div>
     <div id="dayTable"></div>
-    <div id="dayPush"></div>
+    <div id="dayCurves"></div>
     <p class="savenote" id="dayNote" hidden></p>
   </section>
   <p class="meta" id="meta"></p>
@@ -311,9 +311,9 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
         <button type="button" data-lift="jump" aria-pressed="false">Jump squat</button>
         <button type="button" data-lift="snatch" aria-pressed="false">Snatch</button>
         <button type="button" data-lift="lpss" aria-pressed="false" aria-label="Leg press, push and release">LPSS</button>
-        <button type="button" data-lift="push" aria-pressed="false" aria-label="Pin push: a bar on pins, pushed at a beep">Pin push</button>
         <button type="button" data-lift="up" aria-pressed="false">Any lift</button>
       </div>
+      <div class="seg" id="curveBox" style="display:none"><button type="button" id="curveBtn" aria-pressed="false" title="A squat from pins, pushed at a beep: force at 300, 500 and 700 ms and peak">Force curve test</button></div>
       <div class="thr" id="lvlBox" role="group" aria-label="Contact level above the flight floor">
         <span>Level</span>
         <button type="button" id="lvlDown" aria-label="Lower the contact level">−</button>
