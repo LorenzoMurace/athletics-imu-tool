@@ -897,9 +897,9 @@ async def case_forcecurve(P, c):
     report(c, 'the sets file keeps the curves', all(len(s['curves']) == 3 for s in o['sets']))
     txt = await P.pg.evaluate('window.__viewer.dayText() + window.__viewer.dayCsv()')
     report(c, 'the summary says "less than the weight" and holds no broken numbers', '< 1569 N at 300 ms' in txt and 'not lifted' in txt and 'lifted at ' in txt and 'NaN' not in txt and 'undefined' not in txt and 'null' not in txt, txt[:200])
-    # the switch belongs to Squat: gone on another lift, and off again Squat counts squats
+    # the switch belongs to Squat and Jump squat: gone on another lift, and off again Squat counts squats
     await P.click('[data-lift="snatch"]')
-    report(c, 'the switch shows with Squat only', await P.pg.is_hidden('#curveBtn') and not (await P.state())['an']['bar'].get('curve'))
+    report(c, 'the switch is gone on Snatch', await P.pg.is_hidden('#curveBtn') and not (await P.state())['an']['bar'].get('curve'))
     await P.click('[data-lift="squat"]')
     report(c, 'and is still on when Squat comes back', (await P.state())['an']['bar'].get('curve') is True)
     # a squat set and a test set of the day bring their own switch back
@@ -909,6 +909,31 @@ async def case_forcecurve(P, c):
     await P.pg.locator('#dayTable tr[data-id]').first.click()
     await P.pg.wait_for_timeout(300)
     report(c, 'showing a test set turns the switch on', await P.pg.get_attribute('#curveBtn', 'aria-pressed') == 'true')
+    # jumps from pins: the same reading, up to take-off, and apart from the squats in the day
+    await P.open(os.path.join(FIX, 'sim-forcecurve-jump-60.txt'))
+    await P.click('[data-lift="jump"]')
+    await P.pg.fill('#barLoad', '60')
+    await P.pg.wait_for_timeout(150)
+    b = (await P.state())['an']['bar']
+    report(c, 'the switch works with Jump squat', b.get('curve') is True and b['lift'] == 'jump' and await P.pg.is_visible('#curveBtn'))
+    truth(c, 'jumps from pins: pushes found', len(b['reps']), 3, 0)
+    report(c, 'jumps from pins: lift-off within 10 ms, end of the push within 15 ms', all(abs(r['lo'] * 1000 - x) <= 10 and abs(r['end'] * 1000 - y) <= 15 for r, x, y in zip(b['reps'], (253.1, 249.5, 280.5), (521, 517, 548))), str([(round(r['lo'] * 1000), round(r['end'] * 1000)) for r in b['reps']]))
+    truth(c, 'jumps from pins: peak force of the push, not of the landing (N)', max(r['pf'] for r in b['reps']), 1068, 32)
+    truth(c, 'jumps from pins: peak velocity (m/s)', b['reps'][0]['peak'], 1.756, 0.03)
+    rows = await P.pg.evaluate("[...document.querySelectorAll('#metrics tbody tr')].map(r => [...r.cells].map(x => x.innerText))")
+    report(c, 'jumps from pins: force at 300 and 500 ms within 80 N, over by 700 ms', all(abs(float(r[2]) - x) <= 80 and abs(float(r[3]) - y) <= 80 and r[4] == '–' for r, x, y in zip(rows, (884, 902, 725), (1068, 1055, 1068))), str(rows))
+    await P.click('#dayAdd')
+    g = await P.pg.evaluate("[...document.querySelectorAll('#dayCurves .curvetitle')].map(t => t.innerText)")
+    n = await P.pg.evaluate("[...document.querySelectorAll('#dayCurves .curvegraph')].map(s => s.querySelectorAll('.curveline').length)")
+    report(c, 'squats and jumps have their own graph in the day', len(g) == 2 and g[0].startswith('Squat') and g[1].startswith('Jump squat') and n == [9, 3], str((g, n)))
+    report(c, 'and the jump is not compared with squats at the same weight', 'Force curve test (jump), 60 kg' in (await P.pg.inner_text('#dayTable')).replace('\u00a0', ' ') and '(jump)' in await P.pg.evaluate('window.__viewer.dayText()'))
+    truth(c, 'no sideways scrolling with both kinds in the day', await P.pg.evaluate('document.documentElement.scrollWidth'), 390, 0)
+    w = await P.pg.evaluate("(() => { const t = document.querySelector('#dayTable table').getBoundingClientRect(), d = document.getElementById('dayTable').getBoundingClientRect(); return t.right - d.right; })()")
+    report(c, 'the table of the day stays inside its box', w <= 1, '%.0f px over' % w)
+    await P.shot('forcecurve-jump', '#dayTable')
+    await P.pg.locator('#dayTable tr[data-id]').first.click()
+    await P.pg.wait_for_timeout(300)
+    report(c, 'showing a squat set brings Squat back, with the switch', await P.pg.get_attribute('[data-lift="squat"]', 'aria-pressed') == 'true' and await P.pg.get_attribute('#curveBtn', 'aria-pressed') == 'true')
     # without a beep the page says what is missing
     await P.open(os.path.join(FIX, 'sim-bar.txt'))
     report(c, 'a recording without a beep says so', 'has no beep' in await P.pg.inner_text('#metrics'))

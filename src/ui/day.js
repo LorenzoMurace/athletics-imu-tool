@@ -30,7 +30,7 @@
       // each weight is a kind of its own, compared only with itself; a weight that never left the pins counts as "less than the weight"
       else if (B.curve) {
         var W = B.load ? B.load * 9.80665 : 1, up = R.filter(function (r) { return r.lo != null; });
-        M = { kind: 'Force curve test ' + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: curveKeep(R), count: R.length };
+        M = { kind: 'Force curve test' + (B.lift === 'jump' ? ' (jump) ' : ' ') + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: curveKeep(R), count: R.length };
       }
       else M = { kind: (B.lift === 'jump' ? 'Jump squat' : B.lift === 'squat' ? 'Squat' : 'Lift') + ' mean velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.mean; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       M.load = B.load || null;
@@ -232,7 +232,7 @@
   // what one value of a set is called: a step when running, a rep otherwise
   function dayReps(s) { return s.mode === 'steps' && s.place !== 'thigh' ? (s.place === 'leg' ? 'strides' : 'steps') : 'reps'; }
 
-  function dayWhat(s) { return s.kind.replace(/^(Force curve test).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
+  function dayWhat(s) { return s.kind.replace(/^(Force curve test(?: \(jump\))?).*$/, '$1').replace(' mean velocity', '').replace(' peak velocity', '').replace(' release speed', '').replace(' contact', ' contact').replace(' cycle rate', '') .replace(', sled', '') + (s.load ? ', ' + (s.sled ? 'sled ' : '') + s.load + ' kg' : '') + (s.trial ? ', ' + s.trial + ' m' : ''); }
 
   function renderDay() {
     curveRefresh();
@@ -311,7 +311,7 @@
     DAY.sets.forEach(function (s) {
       var c = dayCompare(s), cur = s.dev === SHOWN, u = s.unit === 'ms' ? '' : ' ' + s.unit;
       var cell = function (v, d) { return esc(dayVal(s, v)) + u + (d != null && !s.below ? ' <small>(' + dayNum(d, s.dec, true) + ')</small>' : ''); };
-      h += '<tr data-id="' + s.id + '"' + (cur ? ' class="now"' : '') + '><td>' + fmtClock(s.when) + '</td><td>' + esc(s.who) + ' <small>' + s.n + '</small></td><td' + (s.sled ? ' style="white-space:normal"' : '') + '>' + esc(dayWhat(s)) + (s.unit === 'ms' ? ' <small>ms</small>' : '') + '</td>' +
+      h += '<tr data-id="' + s.id + '"' + (cur ? ' class="now"' : '') + '><td>' + fmtClock(s.when) + '</td><td>' + esc(s.who) + ' <small>' + s.n + '</small></td><td' + (s.sled || s.curves ? ' style="white-space:normal"' : '') + '>' + (s.curves ? esc(dayWhat(s)).replace(/ kg$/, '&nbsp;kg') : esc(dayWhat(s))) + (s.unit === 'ms' ? ' <small>ms</small>' : '') + '</td>' +
         '<td' + (c.beaten || s.below ? '' : ' class="best"') + '>' + cell(s.best, c.dBest) + '</td><td>' + cell(s.mean, c.dMean) + '</td><td>' + s.count + (s.saved ? '' : ' <small>unsaved</small>') + '</td></tr>';
     });
     h += '</tbody></table><p class="empty">Best and mean of each set, with the change from that person’s previous set of the same kind in brackets; a green best is that person’s best of the day so far. Tap a row to see the recording.</p>';
@@ -370,7 +370,7 @@
     try {
       DEVICES = [set.dev]; FILE = set.file; IS_SAMPLE = false;
       var press = function (attr, val) { var b = document.querySelector('[' + attr + '="' + val + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
-      press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') { press('data-lift', set.lift); if (set.lift === 'squat' && !!AN.curve !== !!set.curve) $('curveBtn').click(); }
+      press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') { press('data-lift', set.lift); if ((set.lift === 'squat' || set.lift === 'jump') && !!AN.curve !== !!set.curve) $('curveBtn').click(); }
       $('barLoad').value = set.load || ''; $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
       var g = set.sig;
       if (g) { AN.thMode = g.thMode; AN.thMargin = g.thMargin; VEL.rest = g.rest; VEL.restSet = true; VEL.level = g.level; }

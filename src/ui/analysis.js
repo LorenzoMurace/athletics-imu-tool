@@ -274,7 +274,7 @@
     $('lvlBox').style.display = AN.mode === 'steps' && AN.place === 'trunk' && AN.method !== 'benson' ? '' : 'none';
     lvlShow();
     var sq = AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump') && !curveOn();
-    $('curveBox').style.display = AN.mode === 'bar' && AN.lift === 'squat' ? '' : 'none'; $('curveBtn').setAttribute('aria-pressed', AN.curve ? 'true' : 'false');
+    $('curveBox').style.display = AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump') ? '' : 'none'; $('curveBtn').setAttribute('aria-pressed', AN.curve ? 'true' : 'false');
     $('loadLabel').textContent = AN.mode === 'steps' ? 'Sled load' : AN.lift === 'lpss' ? 'Moving mass' : 'Load';
     $('liftSeg').style.display = AN.mode === 'bar' ? '' : 'none';
     $('thrBox').style.display = sq || (AN.mode === 'steps' && AN.place !== 'thigh') ? '' : 'none';
@@ -405,7 +405,7 @@
     if (AN.mode === 'bar' && VEL.plate && VEL.plate.applied) L.push('Sensor on a plate, ' + (VEL.plate.dist * 100).toFixed(1) + ' cm from the bar axis (from ' + VEL.plate.turns.toFixed(1) + ' turns of spin at rest); the spin is taken out of the velocities');
     if (AN.mode === 'bar' && res.bar && res.bar.reps.length) {
       var BB = res.bar;
-      L.push(BB.reps.length + (BB.curve ? ' pushes, squat force curve test' : BB.lift === 'squat' ? ' squats' : BB.lift === 'jump' ? ' jump squats' : BB.lift === 'snatch' ? ' snatches' : BB.lift === 'lpss' ? ' leg press pushes' : ' lifts') + (BB.load ? (BB.lift === 'lpss' ? ', moving mass ' : ' at ') + BB.load + ' kg' : '') + (BB.lift === 'lpss' && BB.lpss.incline != null ? ', rail incline ' + Math.round(BB.lpss.incline) + '°' : ''));
+      L.push(BB.reps.length + (BB.curve ? (BB.lift === 'jump' ? ' pushes, jump squat' : ' pushes, squat') + ' force curve test' : BB.lift === 'squat' ? ' squats' : BB.lift === 'jump' ? ' jump squats' : BB.lift === 'snatch' ? ' snatches' : BB.lift === 'lpss' ? ' leg press pushes' : ' lifts') + (BB.load ? (BB.lift === 'lpss' ? ', moving mass ' : ' at ') + BB.load + ' kg' : '') + (BB.lift === 'lpss' && BB.lpss.incline != null ? ', rail incline ' + Math.round(BB.lpss.incline) + '°' : ''));
       BB.reps.forEach(function (r, i) {
         var x = (BB.lift === 'lpss' ? 'Push ' : 'Rep ') + (i + 1) + ': ';
         if (BB.lift === 'lpss') { L.push(x + 'push ' + ms(r.push) + ' ms, to peak ' + ms(r.tpk) + ' ms, release ' + r.v.toFixed(2) + ' m/s' + (r.air != null ? ', air ' + ms(r.air) + ' ms' : '') + (BB.load ? ', peak force ' + Math.round(r.Fpk) + ' N, mean ' + Math.round(r.Fmean) + ' N, impulse ' + r.Imp.toFixed(0) + ' N·s' : ', peak force ' + r.fpk.toFixed(2) + ' sled weights')); return; }

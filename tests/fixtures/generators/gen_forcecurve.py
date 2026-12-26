@@ -1,4 +1,4 @@
-"""Regenerates tests/fixtures/sim-forcecurve-20.txt, -60.txt, -100.txt and -160.txt (WitMotion .txt format with the
+"""Regenerates tests/fixtures/sim-forcecurve-20.txt, -60.txt, -100.txt, -160.txt and -jump-60.txt (WitMotion .txt format with the
 page's Beep and Sync columns). Run from the repo root:
     python3 tests/fixtures/generators/gen_forcecurve.py
 160 kg is more than the 1500 N of this athlete, so it never lifts. Prints the true values the regression suite checks against.
@@ -23,7 +23,7 @@ def quint(T, p0, v0, a0, p1):
     c = np.linalg.solve(A, [p1 - p0 - v0*T - a0*T*T/2, -v0 - a0*T, -a0]); t = np.arange(int(round(T*F)))/F
     return a0 + 6*c[0]*t + 12*c[1]*t*t + 20*c[2]*t**3
 
-def make(mass):
+def make(mass, jump=False):
     acc = [0.0]*int(2*F); beeps = []; truth = []
     if mass*G >= FM:      # too heavy: the bar only trembles on the pins (0.01 g) while it is pushed
         for rep in range(3): beeps.append(len(acc)/F + 0.0013); t = np.arange(3*F)/F; acc += list(0.01*G*np.sin(2*math.pi*8*t)*(t > 0.2)*(t < 1.5))
@@ -32,6 +32,11 @@ def make(mass):
         n0 = int(round((beeps[-1] + rt + tl)*F)); acc += [0.0]*(n0 - len(acc)); truth.append(rt + tl)
         t = np.arange(int(0.25*F))/F; up = np.minimum(FM*(1 - np.exp(-(t + tl)/TAU))/mass - G, 8.0)
         v = up.sum()/F; p = (np.cumsum(up)/F).sum()/F
+        if jump:         # push to take-off, free flight, landing with straight legs, back onto the pins
+            x = np.concatenate([up, np.linspace(up[-1], -G, int(0.04*F))]); v = x.sum()/F
+            x = np.concatenate([x, np.full(int(round(2*v/G*F)), -G)]); land = np.sin(np.pi*(np.arange(int(0.12*F)) + 0.5)/int(0.12*F))
+            x = np.concatenate([x, -x.sum()*land/land.sum()]); p = (np.cumsum(x)/F).sum()/F
+            acc += list(x) + [0.0]*int(0.6*F) + list(quint(1.6, p, 0, 0, 0)) + [0.0]*int(1.2*F); continue
         T = 2.2*v/G + 0.12; top = p + v*T*0.45
         acc += list(up) + list(quint(T, p, v, up[-1], top)) + [0.0]*int(0.4*F) + list(quint(1.6, top, 0, 0, 0)) + [0.0]*int(1.2*F)
     a = np.array(acc)[::F//fs]; N = len(a)
@@ -45,7 +50,7 @@ def make(mass):
         for q in range(7):
             ask = b + 0.02 + 0.2*q; sync[math.ceil((ask + rng.uniform(0.008, 0.015))*fs)] = ask
     bi = 0
-    with open(os.path.join(OUT, 'sim-forcecurve-%d.txt' % mass), 'w', encoding='utf-8', newline='') as fo:
+    with open(os.path.join(OUT, 'sim-forcecurve-%s%d.txt' % ('jump-' if jump else '', mass)), 'w', encoding='utf-8', newline='') as fo:
         fo.write('time\tDeviceName\tAccX(g)\tAccY(g)\tAccZ(g)\tAsX(°/s)\tAsY(°/s)\tAsZ(°/s)\tAngleX(°)\tAngleY(°)\tAngleZ(°)\tBeep\tSync\r\n')
         for k in range(N):
             at = arr[k//10]; bp = ''
@@ -59,6 +64,7 @@ def make(mass):
     end = [x + next(k for k in range(int(0.1*F), F) if acc[int(round((b + x)*F)) + k] < 0)/F for b, x in zip(beeps, truth)]
     pk = [x + int(np.argmax(acc[int(round((b + x)*F)):int(round((b + e)*F))]))/F for b, x, e in zip(beeps, truth, end)]
     print(mass, 'kg: end of the push (ms)', [round(x*1000) for x in end], 'peak at (ms)', [round(x*1000) for x in pk])
-    print(mass, 'kg: lift-off after the beep (ms)', [round(x*1000, 1) for x in truth], 'push to lift-off %.1f ms' % (tl*1000), 'peak force %.0f N' % (mass*(max(acc) + G)), 'peak velocity %.3f m/s' % v.max())
+    print(mass, 'kg: lift-off after the beep (ms)', [round(x*1000, 1) for x in truth], 'push to lift-off %.1f ms' % (tl*1000), 'peak force %.0f N' % (mass*(max(max(acc[int(round((b + x)*F)):int(round((b + e)*F))]) for b, x, e in zip(beeps, truth, end)) + G)), 'peak velocity %.3f m/s' % v.max())
 
 for m in (20, 60, 100, 160): make(m)
+print('jumps from pins'); make(60, True)

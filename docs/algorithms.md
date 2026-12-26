@@ -16,7 +16,7 @@ Every rule the page uses, with its parameters and the reason for them. Function 
 9. Lifting: Squat, Snatch, Any lift
 9a. Lifting: Jump squat
 10. Lifting: LPSS, leg press push and release
-10a. Lifting: Squat, force curve test
+10a. Lifting: Squat and Jump squat, force curve test
 11. 3D view and Forward/Side axes
 12. Things tried and rejected
 13. Training day: the number per rep
@@ -523,9 +523,9 @@ time 7–11 ms long, air-time speed within ~5%. On the leg-press recordings take
 at up to 340 °/s and moved far less than the pad (0.15 vs ~1 m/s), so leg placement cannot give
 force.
 
-## 10a. Lifting: Squat, force curve test (`AN.curve`; `forcecurve.js`: `forceCurve`, `curveAt`, `dayCurves`, `curveSvg`; 2026-12-26)
+## 10a. Lifting: Squat and Jump squat, force curve test (`AN.curve`; `forcecurve.js`: `forceCurve`, `curveAt`, `dayCurves`, `curveSvg`; 2026-12-26)
 
-A switch of Squat. The squat starts from pins, without a descent (a concentric-only squat,
+A switch of Squat and Jump squat. The lift starts from pins, without a descent (a concentric-only squat,
 as in Suchomel et al. 2018, Sports): the
 resting bar is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
 time from the beep to lift-off, the force on the bar at up to three times after the beep (`CURVE.at`;
@@ -551,6 +551,9 @@ acceleration / gravity).
   result is “< weight” at every time and for the peak. Rises of 1–5 cm are left out and listed.
 - **Medians** over pushes: “< weight” ranks below every number and a push already over above; either is
   the result when it falls in the middle.
+- **Squat and jump** are read by the same rule: in a jump the push ends just before take-off, so flight and
+  landing do not enter. They are kept apart in Today, with a graph and a table each, because in a squat
+  the athlete eases off before the top. Neither may start with a dip: the bar has to rest at the beep.
 - **Time to peak** is the time of the highest single sample, so it is uncertain where the force stays flat
   near its top.
 - **Today**: the value of a set is its peak force, compared only between sets at the same weight.
@@ -561,7 +564,7 @@ acceleration / gravity).
 
 Times include the reaction, about 200 ms, which is why the first force is read at 300 ms. An error in
 the position of the beep changes the force where the curve is steep: about 65 N per 10 ms for the
-simulated 60 kg at 300 ms. Accuracy: validation.md, “Squat, force curve test” (simulation only).
+simulated 60 kg at 300 ms. Accuracy: validation.md, “Squat and Jump squat, force curve test” (simulation only).
 
 ## 11. 3D view and Forward/Side axes
 

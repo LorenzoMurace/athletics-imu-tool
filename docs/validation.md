@@ -187,7 +187,7 @@ or one run with the ankle sensor) would remove the offset. This fits the planned
 | Leg press pad, peak RFD (10 ms window) | 31.3 / 41.9 / 52.7 kN/s vs true peak dF/dt 31.2 / 42.1 / 53.2 (within 1%); the former 20 ms window gave 30.8 / 41.3 / 51.5. The simulated pushes are smooth, so this shows the window is unbiased, not how it behaves on noisy real pushes |
 | Jump squat, 3 reps, 60 kg entered (`sim-jumpsquat.txt`) | take-off velocity 1.204 / 1.504 / 1.776 vs 1.2 / 1.5 / 1.8 m/s; flight 245 / 305 / 366 vs 245 / 306 / 367 ms; height from flight 7.4 / 11.4 / 16.4 vs 7.3 / 11.5 / 16.5 cm; from take-off velocity 7.4 / 11.5 / 16.1 cm; depth 35.2 / 39.7 / 45.4 vs 35 / 40 / 45 cm. One simulation, rules not tuned on it except the local velocity sum (§9a), which was added after the first run showed +0.10 m/s on rep 1. Not a test on real data |
 
-## Squat, force curve test, simulation only (2026-12-26)
+## Squat and Jump squat, force curve test, simulation only (2026-12-26)
 
 Fixtures `sim-forcecurve-20`, `-60`, `-100` and `-160.txt`: one simulated athlete (1500 N maximum, time
 constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
@@ -201,6 +201,7 @@ constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
 | Force at 300 and 500 ms | within 60 N in 14 of 15 readings during the push; the other lifted 2 ms before 300 ms and read “< 981 N” for 991 N |
 | Peak force; peak velocity | within 1%; within 0.01 m/s |
 | Weight that is never lifted | “< 1569 N” at every time |
+| Jumps from pins, 60 kg (`sim-forcecurve-jump-60.txt`) | lift-off 4–8 ms late, end of the push 3–8 ms late, force at 300 and 500 ms within 50 N, peak force within 1%, peak velocity within 0.01 m/s |
 
 The lift-off rule was chosen on this fixture, after a fixed level (0.02 g on a 25 Hz copy) had put
 100 kg 12 ms late against 20 kg. It was then checked on six other simulated athletes

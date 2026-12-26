@@ -1,4 +1,4 @@
-  /* ---------- Squat, force curve test: a squat from pins, pushed as fast as possible at a beep ----------
+  /* ---------- Squat and Jump squat, force curve test: from pins, pushed as fast as possible at a beep ----------
      One push per beep of the recording. While the bar lies on the pins the sensor feels nothing,
      however hard the athlete pushes; it lifts when the push on it equals its weight. Until then the
      page gives "less than the weight"; from then on
@@ -19,8 +19,8 @@
 
   var CURVE = { show: 'F', at: [0.3, 0.5, 0.7], FIRST: [0.3, 0.5, 0.7], MAX: 3 }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
 
-  // the switch belongs to Squat; on another lift it waits, unused
-  function curveOn() { return AN.mode === 'bar' && AN.lift === 'squat' && !!AN.curve; }
+  // the switch belongs to Squat and Jump squat; on another lift it waits, unused
+  function curveOn() { return AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump') && !!AN.curve; }
 
   function forceCurve(B, load, out) {
     var t = DS.t, i0 = B.i0, n = B.n, fs = DS.fs, G = 9.80665, bs = DS.beeps || [], f = lowpass(B.wz, 40, fs);
@@ -228,13 +228,16 @@
   function curveHead(first, unit) { return '<table class="tbl curvetbl"><thead><tr><th>' + first + '</th><th>Lift<br><small>ms</small></th>' + CURVE.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms<br><small>' + unit + '</small></th>'; }).join('') + '<th>Peak<br><small>' + unit + '</small></th><th>Time to<br>peak <small>ms</small></th></tr></thead><tbody>'; }
 
   // below the table of the day: all force curve tests of one athlete, one colour per weight
-  function dayCurves(who) {
-    var S = DAY.sets.filter(function (s) { return s.curves && s.curves.length; }); if (!S.length) return '';
+  // squats and jumps apart: in a jump the push goes on to take-off, in a squat it eases off before the top
+  function dayCurves(who) { return dayCurvesOf(who, false) + dayCurvesOf(who, true); }
+
+  function dayCurvesOf(who, jump) {
+    var all =  DAY.sets.filter(function (s) { return s.curves && s.curves.length; }), S = all; if (!all.length) return '';
     var has = function (nm) { return nm && S.some(function (s) { return s.who.toLowerCase() === nm.toLowerCase(); }); }, sh = dayShownSet();
     var nm = has(who) ? who : sh && has(sh.who) ? sh.who : S[S.length - 1].who;
-    S = S.filter(function (s) { return s.who.toLowerCase() === nm.toLowerCase(); });
+    S = S.filter(function (s) { return s.who.toLowerCase() === nm.toLowerCase() && (s.lift === 'jump') === jump; }); if (!S.length) return '';
     var G = curveGroups(S), W = G.filter(function (g) { return g.load; });
-    var h = '<h3 class="curvetitle">Squat, force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight', W.length ? 'N' : '×');
+    var h = '<h3 class="curvetitle">' + (jump ? 'Jump squat' : 'Squat') + ', force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight', W.length ? 'N' : '×');
     G.forEach(function (g) { h += '<tr><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(g.top) + '</td></tr>'; });
     // the highest over the weights, where no bar had lifted, the lightest weight is the bound
     if (W.length > 1) {
@@ -252,7 +255,7 @@
   // the analysis of one recording
   function curveHtml(B) {
     var R = B.reps, h = '', left = B.left.length ? '<p class="empty">Left out: ' + esc(B.left.join('; ')) + '.</p>' : '';
-    if (!(DS.beeps || []).length) return '<p class="empty">This recording has no beep. The force curve test measures from the beep: rest the bar on the pins, start recording, and press “Beep” for each push.</p>';
+    if (!(DS.beeps || []).length) return '<p class="empty">This recording has no beep. The force curve test measures from the beep: rest the bar on the pins, start recording, and press “Beep” for each push, with no dip before it.</p>';
     if (!R.length) return '<p class="empty">No push could be read after ' + (B.beeps === 1 ? 'the beep' : 'the beeps') + '.</p>' + left;
     var G = curveGroups([{ load: B.load, curves: curveKeep(R) }]), num = G[0].num;
     h += '<div class="stats">' + stat(R.length, '', R.length === 1 ? 'push' : 'pushes');
