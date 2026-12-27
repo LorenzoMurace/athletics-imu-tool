@@ -1044,6 +1044,10 @@ async def case_forcecurve(P, c):
     await P.pg.locator('#dayCurves tr[data-open]').click()
     g = await P.pg.evaluate(look)
     report(c, 'a tap on the weight shows its sets one by one', len(g['sets']) == 2 and all(s.startswith('Set ') and s.endswith('×3') for s in g['sets']) and g['wide'] == 390, str(g['sets']))
+    hi = await P.pg.evaluate("""(() => { const R = [...document.querySelectorAll('#dayCurves tr[data-open]')][0].closest('tbody').rows, n = x => parseFloat(x.replace('< ', '')) || 0;
+        const top = [...R].find(r => r.cells[0].innerText.trim() === 'Highest'), body = [...R].filter(r => !r.classList.contains('curvesum')), sets = body.filter(r => r.classList.contains('curveset'));
+        return { top: [2, 3, 5].map(k => n(top.cells[k].innerText)), all: [2, 3, 5].map(k => Math.max(...body.map(r => n(r.cells[k].innerText)))), sets: [2, 3, 5].map(k => Math.max(...sets.map(r => n(r.cells[k].innerText)))), wt: [2, 3, 5].map(k => n(body[0].cells[k].innerText)) }; })()""")
+    report(c, 'with the sets open, "Highest" is the highest of every line above it', hi['top'] == hi['all'] and hi['top'] == hi['sets'] and hi['top'] != hi['wt'], str(hi))
     await P.pg.locator('#dayCurves tr[data-hi]').first.click()
     g = await P.pg.evaluate(look)
     report(c, 'a tap on a set picks out its three curves, the others fade', g['now'] == 1 and g['strong'] == 3 and g['faint'] == 3, str(g))

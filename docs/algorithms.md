@@ -595,7 +595,7 @@ acceleration / gravity).
 - **Today**: the value of a set is its peak force, compared only between sets at the same weight.
   Below the table, one athlete's pushes are superimposed from the beep, one colour per weight, with
   a dotted level while the bar is on the pins and a dot at each median force. “Highest” is the best
-  weight at each time; where no bar had lifted, the lightest unlifted
+  of the lines above it at each time, the sets of an opened weight included; where no bar had lifted, the lightest unlifted
   weight is the upper bound.
 
 Times include the reaction, about 200 ms, which is why the first force is read at 300 ms. An error in

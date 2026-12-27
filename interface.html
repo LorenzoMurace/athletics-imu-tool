@@ -3332,25 +3332,27 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var G = curveGroups(S), W = G.filter(function (g) { return g.load; });
     var h = '<h3 class="curvetitle">' + (jump ? 'Jump squat' : 'Squat') + ', force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight', W.length ? 'N' : '×');
     // a weight with several sets opens on a tap into one line per set; a tap on a set picks out its curves
-    var many = false;
+    var many = false, rows = [];
     G.forEach(function (g) {
+      if (g.load) rows.push({ num: g.num, load: g.load });
       var key = (jump ? 'j' : 's') + (g.load || 0), more = g.sets.length > 1, open = more && CURVE.open[key]; if (more) many = true;
       h += '<tr' + (more ? ' class="curverow" data-open="' + key + '" role="button" tabindex="0" aria-expanded="' + !!open + '"' : '') + '><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + (more ? open ? ' ▾' : ' ▸' : '') + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(g.top) + '</td></tr>';
       if (open) g.sets.forEach(function (s) {
+        if (g.load) rows.push({ num: curveNums(s.curves), load: g.load });
         h += '<tr class="curveset' + (CURVE.hi === s.id ? ' now' : '') + '" data-hi="' + s.id + '" role="button" tabindex="0"><td>Set ' + s.n + ' <small>' + fmtClock(s.when) + ' ×' + s.curves.length + '</small></td><td>' + curveMs(curveLift(s.curves)) + '</td>' + curveNums(s.curves).map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(curveMid(s.curves.map(curvePeakT))) + '</td></tr>';
       });
     });
-    // the highest over the weights, where no bar had lifted, the lightest weight is the bound
-    if (W.length > 1) {
+    // the highest of the lines shown above it, opened sets included; where no bar had lifted, the lightest weight is the bound
+    if (rows.length > 1) {
       var top = CURVE.at.concat([0]).map(function (s, i) {
-        var v = W.filter(function (g) { return g.num[i] != null && g.num[i] >= 0; }).map(function (g) { return g.num[i] * g.load; }), b = W.filter(function (g) { return g.num[i] === -1; });
+        var v = rows.filter(function (g) { return g.num[i] != null && g.num[i] >= 0; }).map(function (g) { return g.num[i] * g.load; }), b = rows.filter(function (g) { return g.num[i] === -1; });
         return v.length ? { v: Math.max.apply(null, v) } : b.length ? { v: b[0].load, below: true } : null;
       }), pk = top[top.length - 1];
       var line = function (name, f) { return '<tr class="curvesum"><td>' + name + '</td><td></td>' + top.map(function (x) { return '<td>' + (x && !(x.below && pk && !pk.below && x.v >= pk.v) ? (x.below ? '&lt; ' : '') + f(x.v) : '–') + '</td>'; }).join('') + '<td></td></tr>'; };
       h += line('Highest', function (v) { return String(Math.round(v * 9.80665)); });
       if (pk && !pk.below) h += line('% of peak', function (v) { return Math.round(v / pk.v * 100) + '%'; });
     }
-    return h + '</tbody></table><p class="empty">' + (many ? 'Tap a weight to see its sets one by one; tap a set to pick out its curves in the graph. ' : '') + '“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' ' + (curveLifted() ? 'at each time after the bar left the pins, its peak, and the time from the lift to that peak. All are the median push of each weight. “&lt;” means that the bar never lifted, so the push stayed below its weight. Times count from the lift, so the reaction is left out and the pushes lie on each other; what the legs did before the lift, building up to the weight of the bar, is not seen, and a heavier bar lifts later in the push.' : 'at each time after the beep, its peak, and the time from the beep to that peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms.') + ' A curve ends where the push ends: from there the bar only slows down, and the table has a dash. Where the force stays flat near its top, the time to peak is uncertain. “Highest” takes the best weight at each time.' + (CURVE.smooth ? ' Smooth is on: in each push with a clear ripple, the band of frequencies around that ripple is taken out between the lift and the end of the push. This removes most of the wave a vibrating bar adds and keeps the rise as steep as it was measured. The fine jitter above 30 Hz is taken out of every push.' : '') + '</p>';
+    return h + '</tbody></table><p class="empty">' + (many ? 'Tap a weight to see its sets one by one; tap a set to pick out its curves in the graph. ' : '') + '“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' ' + (curveLifted() ? 'at each time after the bar left the pins, its peak, and the time from the lift to that peak. All are the median push of each weight. “&lt;” means that the bar never lifted, so the push stayed below its weight. Times count from the lift, so the reaction is left out and the pushes lie on each other; what the legs did before the lift, building up to the weight of the bar, is not seen, and a heavier bar lifts later in the push.' : 'at each time after the beep, its peak, and the time from the beep to that peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms.') + ' A curve ends where the push ends: from there the bar only slows down, and the table has a dash. Where the force stays flat near its top, the time to peak is uncertain. “Highest” takes the best of the lines above it at each time: the weights, and the sets of a weight that is open.' + (CURVE.smooth ? ' Smooth is on: in each push with a clear ripple, the band of frequencies around that ripple is taken out between the lift and the end of the push. This removes most of the wave a vibrating bar adds and keeps the rise as steep as it was measured. The fine jitter above 30 Hz is taken out of every push.' : '') + '</p>';
   }
 
   // the analysis of one recording
