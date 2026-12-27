@@ -178,10 +178,17 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .curvehead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
 .curvekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
 .curvekey i, .curvedot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
-.curvegraph { cursor: pointer; touch-action: manipulation; }
+.curvegraph { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.curvegraph .curveat { cursor: ew-resize; }
+.curvegraph .curveat.drag line { opacity: 1 !important; stroke-width: 2; }
 .empty.curvehint { margin-top: 0; }
 .curvetbl th { vertical-align: bottom; line-height: 1.2; }
 .tbl tr.curvesum td { font-weight: 600; }
+.tbl tr.curverow, .tbl tr.curveset { cursor: pointer; }
+.tbl tr.curverow td, .tbl tr.curveset td { height: 34px; }
+.tbl tr.curveset td { color: var(--muted); }
+.tbl tr.curveset td:first-child { padding-left: 18px; }
+.tbl tr.curveset.now td { color: var(--ink); font-weight: 600; }
 .dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .thr { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 2px; font-size: 15px; }
@@ -207,7 +214,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .empty { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
 .analysis .share { margin-top: 12px; height: 36px; padding: 0 14px; font-weight: 500; font-size: 15px; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 8px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
-.toast.on { opacity: 1; }
+.toast.on { opacity: 1; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .note { padding: 14px 14px 28px; color: var(--muted); font-size: 15px; max-width: 62ch; }
 .note p { margin: 0 0 8px; }
 

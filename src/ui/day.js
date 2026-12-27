@@ -30,7 +30,7 @@
       // each weight is a kind of its own, compared only with itself; a weight that never left the pins counts as "less than the weight"
       else if (B.curve) {
         var W = B.load ? B.load * 9.80665 : 1, up = R.filter(function (r) { return r.lo != null; });
-        M = { kind: 'Force curve test' + (B.lift === 'jump' ? ' (jump) ' : ' ') + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: curveKeep(R), count: R.length };
+        M = { kind: 'Force curve test' + (B.lift === 'jump' ? ' (jump) ' : ' ') + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.lo != null ? curveTop(r) : 1); }), curves: curveKeep(R), count: R.length };
       }
       else M = { kind: (B.lift === 'jump' ? 'Jump squat' : B.lift === 'squat' ? 'Squat' : 'Lift') + ' mean velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.mean; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       M.load = B.load || null;
@@ -191,7 +191,7 @@
     var note = $('saveNote');
     if (!DIR.handle) { note.textContent = 'Listed in Today. Choose a folder to have each athlete’s sets file written as the sets end, or press “Save all” at the end.'; note.hidden = false; return; }
     var f = daySetsFile(who);
-    saveToDir(f, true).then(function () { dayMarkSaved(who, f.name); note.textContent = 'Saved in ' + DIR.label + ' as ' + f.name + ' (all of ' + who + '’s sets today).'; note.hidden = false; })
+    saveToDir(f, true).then(function () { dayMarkSaved(who, f.name); saved(f.name); note.textContent = 'Saved in ' + DIR.label + ' as ' + f.name + ' (all of ' + who + '’s sets today).'; note.hidden = false; })
       .catch(function () { note.textContent = 'The folder could not be written to; “Save all” in Today will try again.'; note.hidden = false; });
   }
 
@@ -371,7 +371,7 @@
       DEVICES = [set.dev]; FILE = set.file; IS_SAMPLE = false;
       var press = function (attr, val) { var b = document.querySelector('[' + attr + '="' + val + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
       press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') { press('data-lift', set.lift); if ((set.lift === 'squat' || set.lift === 'jump') && !!AN.curve !== !!set.curve) $('curveBtn').click(); }
-      $('barLoad').value = set.load || ''; $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
+      loadFill(set.load || ''); $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
       var g = set.sig;
       if (g) { AN.thMode = g.thMode; AN.thMargin = g.thMargin; VEL.rest = g.rest; VEL.restSet = true; VEL.level = g.level; }
       show(0);
@@ -421,7 +421,7 @@
     files.push({ name: 'Day_' + DAY.date + '.csv', blob: new Blob([dayCsv()], { type: 'text/csv' }) });
     var done = 0, k = 0;
     var next = function () {
-      if (k >= files.length) { note.textContent = done + ' file' + (done === 1 ? '' : 's') + ' saved in ' + (DIR.handle ? DIR.label : 'Downloads') + ': one sets file per athlete (analysis and recordings), the summary and the table (CSV).'; note.hidden = false; dayStore(); renderDay(); return; }
+      if (k >= files.length) { note.textContent = done + ' file' + (done === 1 ? '' : 's') + ' saved in ' + (DIR.handle ? DIR.label : 'Downloads') + ': one sets file per athlete (analysis and recordings), the summary and the table (CSV).'; note.hidden = false; if (done) saved(done + (done === 1 ? ' file' : ' files')); dayStore(); renderDay(); return; }
       var f = files[k++];
       if (DIR.handle) saveToDir(f, !!f.who).then(function () { done++; if (f.who) dayMarkSaved(f.who, f.name); next(); }).catch(function (e) { note.textContent = 'Could not write ' + f.name + (e && e.message ? ' (' + e.message + ')' : '') + '.'; note.hidden = false; next(); });
       else { var a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); done++; if (f.set) f.set.saved = f.name; setTimeout(next, 400); }

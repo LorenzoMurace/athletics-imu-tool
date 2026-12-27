@@ -178,10 +178,17 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .curvehead { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 10px; }
 .curvekey { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 15px; }
 .curvekey i, .curvedot { display: inline-block; width: 10px; height: 10px; border-radius: 5px; margin-right: 5px; }
-.curvegraph { cursor: pointer; touch-action: manipulation; }
+.curvegraph { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.curvegraph .curveat { cursor: ew-resize; }
+.curvegraph .curveat.drag line { opacity: 1 !important; stroke-width: 2; }
 .empty.curvehint { margin-top: 0; }
 .curvetbl th { vertical-align: bottom; line-height: 1.2; }
 .tbl tr.curvesum td { font-weight: 600; }
+.tbl tr.curverow, .tbl tr.curveset { cursor: pointer; }
+.tbl tr.curverow td, .tbl tr.curveset td { height: 34px; }
+.tbl tr.curveset td { color: var(--muted); }
+.tbl tr.curveset td:first-child { padding-left: 18px; }
+.tbl tr.curveset.now td { color: var(--ink); font-weight: 600; }
 .dchart { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
 .seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
 .thr { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 2px; font-size: 15px; }
@@ -207,7 +214,7 @@ body.is-live .bar, body.is-live #panels, body.is-live #analysis, body.is-live #n
 .empty { margin: 10px 0 0; color: var(--muted); font-size: 15px; }
 .analysis .share { margin-top: 12px; height: 36px; padding: 0 14px; font-weight: 500; font-size: 15px; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 9px 14px; border-radius: 8px; font-size: 15px; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 20; }
-.toast.on { opacity: 1; }
+.toast.on { opacity: 1; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
 .note { padding: 14px 14px 28px; color: var(--muted); font-size: 15px; max-width: 62ch; }
 .note p { margin: 0 0 8px; }
 
@@ -647,7 +654,13 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
 
   function ms(x) { return Math.round(x * 1000); }
 
-  function toast(msg) { var el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, 1800); }
+  function toast(msg, ms) { var el = $('toast'); el.textContent = msg; el.style.transform = ''; el.style.opacity = ''; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, ms || 1800); }
+
+  // the brief banner that confirms a save
+  function saved(what) { toast('Saved: ' + what, 2600); }
+
+  // the kilograms of the set to come (Today) and of the analysis are one number in two fields
+  function loadFill(v) { $('dayLoad').value = v; $('barLoad').value = v; }
 
   /* Zero-phase 2nd-order Butterworth low-pass (run forward, then backward). */
   function lowpass(x, fc, fs) {
@@ -2983,6 +2996,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
      however hard the athlete pushes; it lifts when the push on it equals its weight. Until then the
      page gives "less than the weight"; from then on
      force on the bar = load x (vertical acceleration, gravity included).
+     Times start at the beep or, by the switch "From lift", at lift-off (CURVE.from).
      What is read: the time from the beep to lift-off, the force at CURVE.at after the beep (the first
      after a usual reaction of about 200 ms), and the peak (maintainer, 2026-12-26).
      Rule, per beep: gravity = mean vertical acceleration over the half second before the beep (the
@@ -2997,7 +3011,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
      12 ms later than light ones.
      Validation: simulation only (tests/fixtures/sim-forcecurve-*.txt). */
 
-  var CURVE = { show: 'F', at: [0.3, 0.5, 0.7], FIRST: [0.3, 0.5, 0.7], MAX: 3 }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
+  var CURVE = { show: 'F', at: [0.3, 0.5, 0.7], MAX: 3, smooth: false, Q: 1.5, CLEAR: 0.4, LOW: 30, open: {}, hi: null, from: 'beep', sets: { beep: [0.3, 0.5, 0.7], lift: [0.05, 0.1, 0.2] } }, CURVECOLS = ['sy', 'sx', 'sz', 'sv', 'ink', 'sf', 'mark'];
 
   // the switch belongs to Squat and Jump squat; on another lift it waits, unused
   function curveOn() { return AN.mode === 'bar' && (AN.lift === 'squat' || AN.lift === 'jump') && !!AN.curve; }
@@ -3067,25 +3081,110 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
         peak: pv, tPeak: t[i0 + k0 + ipv] - b, fr: pa, tF: t[i0 + k0 + ipa] - b, rom: P[e] - P[lo], pf: load ? load * G * pa : null,
         bands: [[b, b + tl, 0.05], [b + tl, t[i0 + k0 + e], 0.12]] });
     });
+    out.reps.forEach(function (r) { r.rf = curveRippleF(r); });
     return out;
   }
 
   // what a set keeps of its pushes for the graph of the day; lo null: the bar did not lift
-  function curveKeep(R) { return R.map(function (r) { return { no: r.no, lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v }; }); }
+  function curveKeep(R) { return R.map(function (r) { return { no: r.no, lo: r.lo, end: r.end, off: r.off, i: r.i, fs: r.fs, a: r.a, v: r.v, rf: r.rf }; }); }
+
+  /* Where the times of the graph and of the readings start: at the beep (CURVE.from 'beep', the first
+     choice), which includes the reaction, or at the moment the bar leaves the pins ('lift'), which lines
+     the pushes up on each other and leaves the reaction out. Each has its own three times. */
+  function curveLifted() { return CURVE.from === 'lift'; }
+  function curveFirst() { return curveLifted() ? [0.05, 0.1, 0.2] : [0.3, 0.5, 0.7]; }
+  // "at 300 ms" from the beep, "100 ms after lift" from the lift
+  function curveWhen(s) { return curveLifted() ? ms(s) + ' ms after lift' : 'at ' + ms(s) + ' ms'; }
+  // seconds from the start of the times to the peak force
+  function curvePeakT(r) { return r.lo == null ? -1 : curveTopT(r) - (curveLifted() ? r.lo : 0); }
 
   /* Force of one push, in weights of the bar: at s seconds after the beep, or its peak. -1: the bar
      had not lifted, so all that is known is "less than its weight". null: the push was over. */
   function curveAt(r, s) {
-    if (r.lo == null || s < r.lo) return -1;
-    var x = (s - r.off) * r.fs, k = Math.floor(x); if (s > r.end || k >= r.a.length) return null;
-    if (k === r.a.length - 1) return Math.max(0, r.a[k]);
-    return Math.max(0, r.a[k] + (r.a[k + 1] - r.a[k]) * (x - k));
+    if (r.lo == null) return -1;
+    if (curveLifted()) s += r.lo; else if (s < r.lo) return -1;
+    var a = curveA(r), x = (s - r.off) * r.fs, k = Math.floor(x); if (s > r.end || k >= a.length) return null;
+    if (k === a.length - 1) return Math.max(0, a[k]);
+    return Math.max(0, a[k] + (a[k + 1] - a[k]) * (x - k));
   }
 
-  function curveTop(r) { return r.lo == null ? -1 : Math.max.apply(null, r.a.slice(r.i)); }
+  function curveTop(r) { return r.lo == null ? -1 : Math.max.apply(null, curveA(r).slice(r.i)); }
+
+  /* Least squares with a few columns: the coefficients c that bring sum c[j] X[j][k] closest to y[k], and
+     what is left over (sum of squares). Normal equations, solved by elimination with pivoting. */
+  function curveFit(X, y) {
+    var p = X.length, n = y.length, M = [], i, j, k, c = [];
+    for (i = 0; i < p; i++) { M.push([]); for (j = 0; j <= p; j++) { var s = 0, B = j < p ? X[j] : y; for (k = 0; k < n; k++) s += X[i][k] * B[k]; M[i].push(s); } }
+    for (i = 0; i < p; i++) {
+      var best = i; for (j = i + 1; j < p; j++) if (Math.abs(M[j][i]) > Math.abs(M[best][i])) best = j;
+      var t = M[i]; M[i] = M[best]; M[best] = t; if (Math.abs(M[i][i]) < 1e-12) return null;
+      for (j = i + 1; j < p; j++) { var f = M[j][i] / M[i][i]; for (k = i; k <= p; k++) M[j][k] -= f * M[i][k]; }
+    }
+    for (i = p - 1; i >= 0; i--) { var v = M[i][p]; for (j = i + 1; j < p; j++) v -= M[i][j] * c[j]; c[i] = v / M[i][i]; }
+    var ss = 0; for (k = 0; k < n; k++) { var e = y[k]; for (j = 0; j < p; j++) e -= c[j] * X[j][k]; ss += e * e; }
+    return { c: c, ss: ss };
+  }
+
+  /* The ripple of one push, in Hz, or 0 when none stands out. A bar that vibrates on the body or on its
+     machine adds a regular wave to the force (10.4-11.6 Hz, about +-30 N, on a 28 kg guided bar, 27 Dec
+     2026). From 30 ms after the lift to the end of the push, the force is fitted by a curve of the fourth
+     degree (the shape of the push) plus a sine of each frequency from 6 to 16 Hz in steps of 0.2. The
+     sine that leaves least is the ripple if it takes away at least CURVE.CLEAR of what the curve alone
+     leaves, is at least 5% of the weight of the bar, makes at least 2.5 waves within the push, and is a
+     best frequency of its own, not the edge of the range (a slow bend of the push itself ends there). */
+  function curveRippleF(r) {
+    if (r.lo == null) return 0;
+    var k0 = r.i + Math.round(0.03 * r.fs), m = r.a.length - k0, k; if (m < 0.2 * r.fs) return 0;
+    var y = [], one = [], t1 = [], t2 = [], t3 = [], t4 = [], tt = [];
+    for (k = 0; k < m; k++) { var u = 2 * k / (m - 1) - 1; tt.push(k / r.fs); y.push(r.a[k0 + k]); one.push(1); t1.push(u); t2.push(u * u); t3.push(u * u * u); t4.push(u * u * u * u); }
+    var base = curveFit([one, t1, t2, t3, t4], y), best = null, bf = 0; if (!base || !(base.ss > 0)) return 0;
+    for (var f = 6; f <= 16.001; f += 0.2) {
+      var sn = [], cs = []; for (k = 0; k < m; k++) { sn.push(Math.sin(2 * Math.PI * f * tt[k])); cs.push(Math.cos(2 * Math.PI * f * tt[k])); }
+      var q = curveFit([one, t1, t2, t3, t4, sn, cs], y); if (q && (!best || q.ss < best.ss)) { best = q; bf = f; }
+    }
+    if (!best) return 0;
+    r.rq = Math.round((1 - best.ss / base.ss) * 100) / 100; r.ra = Math.round(Math.sqrt(best.c[5] * best.c[5] + best.c[6] * best.c[6]) * 1000) / 1000;
+    return r.rq >= CURVE.CLEAR && r.ra >= 0.05 && bf > 6.1 && bf < 15.9 && bf * m / r.fs >= 2.5 ? Math.round(bf * 10) / 10 : 0;
+  }
+
+  /* The force of a push as it is read and drawn. With "Smooth" on, a push with a ripple loses the band
+     around it: a second-order band-stop centred on its own ripple frequency, f / CURVE.Q wide (about 7 Hz
+     at 11 Hz), run forwards and backwards (no shift in time) over the push alone, from lift-off to its
+     end, with both ends held by mirroring. Nothing before the lift is touched, and the rise stays as
+     steep as measured to within about 10 ms. Then, on every push, a Butterworth low-pass at CURVE.LOW
+     (30 Hz), run the same way, takes out the fine jitter: on the real pushes 8 N of it became 3 N with
+     the rise unchanged (a cut at 20 Hz slowed the rise from 28 to 35 ms; at 200 samples a second nothing
+     above 100 Hz exists to be cut).
+     Averaging over one period, tried first, flattened the rise from 20 to 75 ms; a band narrower than
+     about 3 Hz cannot act within a push of a third of a second. */
+  function curveA(r) {
+    if (!CURVE.smooth || r.lo == null) return r.a;
+    var x = r.a.slice(r.i), n = x.length, pad = Math.min(n - 1, 60), k; if (n < 12) return r.a;
+    var e = []; for (k = pad; k >= 1; k--) e.push(2 * x[0] - x[k]); e = e.concat(x); for (k = n - 2; k >= n - 1 - pad; k--) e.push(2 * x[n - 1] - x[k]);
+    // one second-order filter, forwards then backwards; it starts as if the first value had lasted for ever
+    var run = function (b0, b1, b2, a1, a2) {
+      for (var pass = 0; pass < 2; pass++) {
+        var z1 = (1 - b0) * e[0], z2 = (b2 - a2) * e[0], o = [];
+        for (k = 0; k < e.length; k++) { var yk = b0 * e[k] + z1; z1 = b1 * e[k] - a1 * yk + z2; z2 = b2 * e[k] - a2 * yk; o.push(yk); }
+        e = o.reverse();
+      }
+    };
+    if (r.rf) { var w0 = 2 * Math.PI * r.rf / r.fs, g = 1 / (1 + Math.tan(w0 / CURVE.Q / 2)); run(g, -2 * g * Math.cos(w0), g, -2 * g * Math.cos(w0), 2 * g - 1); }
+    var K = Math.tan(Math.PI * Math.min(CURVE.LOW, r.fs * 0.45) / r.fs), nm = 1 / (1 + Math.SQRT2 * K + K * K);
+    run(K * K * nm, 2 * K * K * nm, K * K * nm, 2 * (K * K - 1) * nm, (1 - Math.SQRT2 * K + K * K) * nm);
+    return r.a.slice(0, r.i).concat(e.slice(pad, pad + n));
+  }
+
+  // what "Smooth" did, in words
+  function curveSmoothSay(reps) {
+    var up = reps.filter(function (r) { return r.lo != null; }); if (!CURVE.smooth || !up.length) return '';
+    var F = up.filter(function (r) { return r.rf; }).map(function (r) { return r.rf; }), lo = Math.min.apply(null, F), hi = Math.max.apply(null, F);
+    if (!F.length) return 'Force smoothed: no clear ripple was found in these pushes, so only the jitter above ' + CURVE.LOW + ' Hz is taken out.';
+    return 'Force smoothed: the band around the ripple of each push (' + (lo === hi ? lo.toFixed(1) : lo.toFixed(1) + '–' + hi.toFixed(1)) + ' Hz, ' + Math.round((lo + hi) / 2 / CURVE.Q) + ' Hz wide) is taken out between the lift and the end of the push, and the jitter above ' + CURVE.LOW + ' Hz' + (F.length < up.length ? '; ' + (up.length - F.length) + ' of ' + up.length + ' had no clear ripple' : '') + '.';
+  }
 
   // seconds from the beep to the peak force
-  function curveTopT(r) { if (r.lo == null) return -1; var k = r.i, j; for (j = r.i; j < r.a.length; j++) if (r.a[j] > r.a[k]) k = j; return r.off + k / r.fs; }
+  function curveTopT(r) { if (r.lo == null) return -1; var a = curveA(r), k = r.i, j; for (j = r.i; j < a.length; j++) if (a[j] > a[k]) k = j; return r.off + k / r.fs; }
 
   /* Median over pushes. "Less than the weight" (-1) sorts below every number and a push already
      over (null) above; either is the result when it is in the middle. */
@@ -3105,43 +3204,45 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var E = [], tm = function (label, x) { if (x != null && x >= 0) E.push({ label: label, v: x * 1000, unit: 'ms', dec: 0, lower: true }); };
     tm('beep to lift', curveLift(reps));
     curveNums(reps).slice(0, -1).forEach(function (x, i) {
-      if (x != null) E.push({ label: 'force at ' + Math.round(CURVE.at[i] * 1000) + ' ms', v: Math.abs(x) * (load ? load * 9.80665 : 1), unit: load ? 'N' : '×', dec: load ? 0 : 2, lower: false, below: x < 0 });
+      if (x != null) E.push({ label: 'force ' + curveWhen(CURVE.at[i]), v: Math.abs(x) * (load ? load * 9.80665 : 1), unit: load ? 'N' : '×', dec: load ? 0 : 2, lower: false, below: x < 0 });
     });
-    tm('beep to peak', curveMid(reps.map(curveTopT)));
+    tm(curveLifted() ? 'lift to peak' : 'beep to peak', curveMid(reps.map(curvePeakT)));
     return E;
   }
 
   // one push in the shared summary
   function curveLine(r, load) {
-    return 'Beep ' + r.no + ': ' + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat(CURVE.at.map(function (s) { var x = curveAt(r, s); return x == null ? 'over by ' + Math.round(s * 1000) + ' ms' : curveSay(x, load) + ' at ' + Math.round(s * 1000) + ' ms'; }),
-      ['peak ' + curveSay(curveTop(r), load) + (r.lo == null ? '' : ' at ' + ms(curveTopT(r)) + ' ms')]).join(', ').replace(/&lt;/g, '<');
+    return 'Beep ' + r.no + ': ' + [r.lo == null ? 'not lifted' : 'lifted at ' + ms(r.lo) + ' ms'].concat((r.lo == null && curveLifted() ? [] : CURVE.at).map(function (s) { var x = curveAt(r, s); return x == null ? 'over ' + curveWhen(s).replace(/^at /, 'by ') : curveSay(x, load) + ' ' + curveWhen(s); }),
+      ['peak ' + curveSay(curveTop(r), load) + (r.lo == null ? '' : ' ' + curveWhen(curvePeakT(r)))]).join(', ').replace(/&lt;/g, '<');
   }
 
   // the sets of the day follow the times chosen on the graph
   function curveRefresh() {
-    var key = CURVE.at.join();
+    var key = CURVE.from + ' ' + CURVE.at.join() + (CURVE.smooth ? ' smooth' : '');
     DAY.sets.forEach(function (s) {
-      if (!s.curves || s.curveAt === key) return;
+      if (!s.curves) return;
+      // sets from before 27 December 2026 have no ripple yet
+      s.curves.forEach(function (r) { if (r.rf === undefined) { r.rf = curveRippleF(r); delete r.rq; delete r.ra; } });
+      if (s.curveAt === key) return;
       s.extra = curveExtra(s.curves, s.load); s.curveAt = key;
+      var up = s.curves.filter(function (r) { return r.lo != null; }), W = s.load ? s.load * 9.80665 : 1;
+      if (up.length) { s.values = up.map(function (r) { return W * curveTop(r); }); s.best = Math.max.apply(null, s.values); s.mean = s.values.reduce(function (a, b) { return a + b; }, 0) / s.values.length; }
       var L = s.curves.filter(function (r) { return r.no != null; }); if (!s.summary || !L.length) return;
-      s.summary = s.summary.split('\n').map(function (x) { var m = /^Beep (\d+): /.exec(x), r = m && L.filter(function (q) { return q.no === +m[1]; })[0]; return r ? curveLine(r, s.load) : x; }).join('\n');
+      var say = curveSmoothSay(s.curves), first = true;
+      s.summary = s.summary.split('\n').filter(function (x) { return x.indexOf('Force smoothed') !== 0; }).map(function (x) { if (say && first && /^Beep \d+: /.test(x)) { first = false; return say + '\n' + x; } return x; }).join('\n').split('\n').map(function (x) { var m = /^Beep (\d+): /.exec(x), r = m && L.filter(function (q) { return q.no === +m[1]; })[0]; return r ? curveLine(r, s.load) : x; }).join('\n');
     });
   }
 
   function curveSetAt(at) {
-    CURVE.at = at.slice().sort(function (a, b) { return a - b; });
-    dirStore('readwrite', CURVE.at, 'curveAt'); renderDay(); dayStore(); if (DS) renderAnalysis();
+    CURVE.at = CURVE.sets[CURVE.from] = at.slice().sort(function (a, b) { return a - b; });
+    dirStore('readwrite', CURVE.at, curveLifted() ? 'curveAtLift' : 'curveAt'); renderDay(); dayStore(); if (DS) renderAnalysis();
   }
 
-  function curveRestore() { return dirStore('readonly', null, 'curveAt').then(function (v) { if (v && v.length !== undefined && v.length <= CURVE.MAX) { CURVE.at = v; renderDay(); if (DS) renderAnalysis(); } }); }
-
-  /* A tap on the graph at s seconds; near = 10 px in seconds. On a line: it goes. Elsewhere: a new
-     line, or, with three there already, the nearest one moves. Times are rounded to 10 ms. */
-  function curveTap(s, near) {
-    var at = CURVE.at.slice(), i = -1; at.forEach(function (x, k) { if (i < 0 || Math.abs(x - s) < Math.abs(at[i] - s)) i = k; });
-    if (i >= 0 && Math.abs(at[i] - s) <= near) at.splice(i, 1);
-    else { s = Math.max(0.01, Math.round(s * 100) / 100); if (at.length < CURVE.MAX) at.push(s); else at[i] = s; }
-    curveSetAt(at);
+  function curveRestore() {
+    return dirStore('readonly', null, 'curveAt').then(function (v) { if (v && v.length === CURVE.MAX) CURVE.sets.beep = v; return dirStore('readonly', null, 'curveAtLift'); })
+      .then(function (v) { if (v && v.length === CURVE.MAX) CURVE.sets.lift = v; return dirStore('readonly', null, 'curveFrom'); })
+      .then(function (v) { CURVE.from = v === 'lift' ? 'lift' : 'beep'; CURVE.at = CURVE.sets[CURVE.from]; return dirStore('readonly', null, 'curveSmooth'); })
+      .then(function (v) { CURVE.smooth = v === true; renderDay(); if (DS) renderAnalysis(); });
   }
 
   // a table cell
@@ -3156,53 +3257,65 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var G = [];
     list.forEach(function (s) {
       var g = G.filter(function (x) { return x.load === (s.load || null); })[0];
-      if (!g) { g = { load: s.load || null, reps: [] }; G.push(g); }
-      g.reps = g.reps.concat(s.curves);
+      if (!g) { g = { load: s.load || null, reps: [], of: [], sets: [] }; G.push(g); }
+      g.reps = g.reps.concat(s.curves); s.curves.forEach(function () { g.of.push(s.id || null); }); if (s.id) g.sets.push(s);
     });
     G.sort(function (a, b) { return (a.load || 0) - (b.load || 0); });
     G.forEach(function (g, i) {
       g.col = 'var(--' + CURVECOLS[i % CURVECOLS.length] + ')'; g.dash = i >= CURVECOLS.length ? '5 3' : '';
-      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = curveNums(g.reps); g.lift = curveLift(g.reps); g.top = curveMid(g.reps.map(curveTopT));
+      g.name = g.load ? g.load + ' kg' : 'no load typed'; g.num = curveNums(g.reps); g.lift = curveLift(g.reps); g.top = curveMid(g.reps.map(curvePeakT));
     });
     return G;
   }
 
   function curveSvg(G, show) {
-    var W = 360, H = 246, L = 46, Rr = 10, T = 32, Bm = 26, KG = 9.80665, x1 = 0.8, y1 = 0, N = show === 'F';
+    var W = 360, H = 246, L = 46, Rr = 10, T = 32, Bm = 26, KG = 9.80665, FL = curveLifted(), x1 = FL ? 0.3 : 0.8, y1 = 0, N = show === 'F', o = function (r) { return FL ? r.lo : 0; };
     var unit = G.every(function (g) { return g.load; }), w = function (g) { return unit ? g.load * KG : 1; };
     if (N && !unit && G.length > 1) { G = G.filter(function (g) { return g.load; }); unit = true; }
-    var val = function (g, r, k) { return Math.max(0, N ? w(g) * r.a[k] : r.v[k]); };
-    G.forEach(function (g) { if (N) y1 = Math.max(y1, w(g)); g.reps.forEach(function (r) { if (r.lo == null) return; if (r.end > x1) x1 = r.end; for (var k = r.i; k < r.a.length; k++) y1 = Math.max(y1, val(g, r, k)); }); });
+    var val = function (g, r, k) { return Math.max(0, N ? w(g) * r.sa[k] : r.v[k]); };
+    G.forEach(function (g) { g.reps.forEach(function (r) { r.sa = curveA(r); }); });
+    G.forEach(function (g) { if (N) y1 = Math.max(y1, w(g)); g.reps.forEach(function (r) { if (r.lo == null) return; if (r.end - o(r) > x1) x1 = r.end - o(r); for (var k = r.i; k < r.a.length; k++) y1 = Math.max(y1, val(g, r, k)); }); });
     y1 = y1 * 1.06 || 1; x1 += 0.03; CURVE.at.forEach(function (s) { if (s > x1) x1 = s; });
     var X = function (s) { return L + s / x1 * (W - L - Rr); }, Y = function (y) { return T + (1 - y / y1) * (H - T - Bm); };
-    var h = '<svg class="dchart curvegraph" viewBox="0 0 ' + W + ' ' + H + '" data-x="' + [W, L, W - Rr, x1].join() + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from the beep, one line per push, one colour per weight">';
+    var h = '<svg class="dchart curvegraph" viewBox="0 0 ' + W + ' ' + H + '" data-x="' + [W, L, W - Rr, x1].join() + '" role="img" aria-label="' + (N ? 'Force on the bar' : 'Bar velocity') + ' against time from ' + (FL ? 'the lift' : 'the beep') + ', one line per push, one colour per weight">';
     h += '<text x="' + L + '" y="11" style="fill:var(--muted);font-size:11px">' + (N ? unit ? 'Force on the bar, N' : 'Force on the bar, × its weight' : 'Velocity, m/s') + '</text>';
     var ys = niceStep(y1 / 5), xs = niceStep(x1 / 5), v;
     for (v = 0; v <= y1; v += ys) h += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" style="stroke:var(--grid)"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" style="fill:var(--muted);font-size:11px">' + (N && unit ? Math.round(v) : v.toFixed(ys < 0.1 ? 2 : 1)) + '</text>';
     for (v = 0; v <= x1 + 1e-9; v += xs) h += '<text x="' + X(v).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" style="fill:var(--muted);font-size:11px">' + Math.round(v * 1000) + '</text>';
     h += '<text x="' + (L - 5) + '" y="' + (H - 10) + '" text-anchor="end" style="fill:var(--muted);font-size:11px">ms</text>';
     // the times that are read off
-    CURVE.at.forEach(function (s) { h += '<line y1="' + T + '" y2="' + (H - Bm) + '" x1="' + X(s).toFixed(1) + '" x2="' + X(s).toFixed(1) + '" style="stroke:var(--ink);opacity:.45"/><text x="' + X(s).toFixed(1) + '" y="' + (T - 5) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:600">' + Math.round(s * 1000) + '</text>'; });
+    CURVE.at.forEach(function (s, i) {
+      var x = X(s).toFixed(1);
+      h += '<g class="curveat" data-i="' + i + '"><rect x="' + (X(s) - 15).toFixed(1) + '" y="' + (T - 18) + '" width="30" height="' + (H - Bm - T + 18) + '" fill="transparent"/><line y1="' + T + '" y2="' + (H - Bm) + '" x1="' + x + '" x2="' + x + '" style="stroke:var(--ink);opacity:.45"/>' +
+        '<rect x="' + (X(s) - 16).toFixed(1) + '" y="' + (T - 17) + '" width="32" height="15" rx="7.5" style="fill:var(--surface);stroke:var(--ink);stroke-opacity:.45"/><text x="' + x + '" y="' + (T - 6) + '" text-anchor="middle" style="fill:var(--ink);font-size:11px;font-weight:600">' + Math.round(s * 1000) + '</text></g>';
+    });
+    // a set picked out in the table of the day: its pushes stand out, the others fade
+    var hi = CURVE.hi && G.some(function (g) { return g.of && g.of.indexOf(CURVE.hi) >= 0; }) ? CURVE.hi : null;
     G.forEach(function (g) {
-      var st = 'fill="none" style="stroke:' + g.col + ';stroke-width:1.5;stroke-linejoin:round;opacity:.75', wait = 0;
-      g.reps.forEach(function (r) {
-        wait = Math.max(wait, r.lo == null ? x1 : r.lo); if (r.lo == null) return;
-        var pts = N ? [X(r.lo).toFixed(1) + ',' + Y(w(g)).toFixed(1)] : [X(0).toFixed(1) + ',' + Y(0).toFixed(1), X(r.lo).toFixed(1) + ',' + Y(0).toFixed(1)];
-        for (var k = r.i; k < r.a.length; k++) { var s = r.off + k / r.fs; if (s > r.lo) pts.push(X(s).toFixed(1) + ',' + Y(val(g, r, k)).toFixed(1)); }
+      var st0 = 'fill="none" style="stroke:' + g.col + ';stroke-linejoin:round;', st = st0 + 'stroke-width:1.5;opacity:.75', wait = 0;
+      g.reps.forEach(function (r, ri) {
+        st = st0 + (!hi ? 'stroke-width:1.5;opacity:.75' : g.of[ri] === hi ? 'stroke-width:2.2;opacity:1' : 'stroke-width:1.2;opacity:.18');
+        wait = Math.max(wait, r.lo == null ? x1 : r.lo - o(r)); if (r.lo == null) return;
+        var pts = N ? [X(r.lo - o(r)).toFixed(1) + ',' + Y(w(g)).toFixed(1)] : [X(0).toFixed(1) + ',' + Y(0).toFixed(1), X(r.lo - o(r)).toFixed(1) + ',' + Y(0).toFixed(1)];
+        for (var k = r.i; k < r.a.length; k++) { var s = r.off + k / r.fs; if (s > r.lo) pts.push(X(s - o(r)).toFixed(1) + ',' + Y(val(g, r, k)).toFixed(1)); }
         h += '<polyline class="curveline" points="' + pts.join(' ') + '" ' + st + (g.dash ? ';stroke-dasharray:' + g.dash : '') + '"/>';
       });
       // on the pins: somewhere below this level
-      if (N) h += '<line class="curvewait" x1="' + X(0).toFixed(1) + '" x2="' + X(wait).toFixed(1) + '" y1="' + Y(w(g)).toFixed(1) + '" y2="' + Y(w(g)).toFixed(1) + '" ' + st + ';stroke-dasharray:1.5 3.5"/>';
+      st = st0 + 'stroke-width:1.5;opacity:.75';
+      if (N && wait > 0) h += '<line class="curvewait" x1="' + X(0).toFixed(1) + '" x2="' + X(wait).toFixed(1) + '" y1="' + Y(w(g)).toFixed(1) + '" y2="' + Y(w(g)).toFixed(1) + '" ' + st + ';stroke-dasharray:1.5 3.5"/>';
     });
-    if (N) G.forEach(function (g) { CURVE.at.forEach(function (s, i) { if (g.num[i] != null && g.num[i] >= 0) h += '<circle cx="' + X(s).toFixed(1) + '" cy="' + Y(w(g) * g.num[i]).toFixed(1) + '" r="4.5" style="fill:' + g.col + ';stroke:var(--surface);stroke-width:1.5"/>'; }); });
+    G.forEach(function (g) { g.reps.forEach(function (r) { delete r.sa; }); });
+    if (N) G.forEach(function (g) { CURVE.at.forEach(function (s, i) { if (g.num[i] != null && g.num[i] >= 0) h += '<circle data-i="' + i + '" cx="' + X(s).toFixed(1) + '" cy="' + Y(w(g) * g.num[i]).toFixed(1) + '" r="4.5" style="fill:' + g.col + ';stroke:var(--surface);stroke-width:1.5"/>'; }); });
     return h + '</svg>';
   }
 
   function curveGraph(G) {
     var h = '<div class="curvehead"><div class="seg" role="group" aria-label="What the curves show">' + [['F', 'Force'], ['V', 'Velocity']].map(function (x) { return '<button type="button" data-curve="' + x[0] + '" aria-pressed="' + (CURVE.show === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    h += '<div class="seg"><button type="button" data-curve="smooth" aria-pressed="' + !!CURVE.smooth + '" title="Take the ripple of a vibrating bar out of the force">Smooth</button></div>';
     h += '<div class="curvekey">' + G.map(function (g) { return '<span><i style="background:' + g.col + '"></i>' + esc(g.name) + '</span>'; }).join('') + '</div></div>';
-    var own = CURVE.at.join() !== CURVE.FIRST.join();
-    return h + curveSvg(G, CURVE.show) + '<p class="empty curvehint">Tap the graph to choose up to three times to compare. With three set, the nearest one moves; a tap on a line removes it.' + (own ? ' <button type="button" class="small" data-curve="reset">Back to 300, 500, 700 ms</button>' : '') + '</p>';
+    h += '<div class="seg" role="group" aria-label="Where the times start">' + [['beep', 'From beep'], ['lift', 'From lift']].map(function (x) { return '<button type="button" data-curve="' + x[0] + '" aria-pressed="' + (CURVE.from === x[0]) + '">' + x[1] + '</button>'; }).join('') + '</div>';
+    var own = CURVE.at.join() !== curveFirst().join();
+    return h + curveSvg(G, CURVE.show) + '<p class="empty curvehint">Drag the three lines to the times you want to compare.' + (own ? ' <button type="button" class="small" data-curve="reset">Back to ' + curveFirst().map(ms).join(', ') + ' ms</button>' : '') + '</p>';
   }
 
   function curveHead(first, unit) { return '<table class="tbl curvetbl"><thead><tr><th>' + first + '</th><th>Lift<br><small>ms</small></th>' + CURVE.at.map(function (s) { return '<th>' + Math.round(s * 1000) + ' ms<br><small>' + unit + '</small></th>'; }).join('') + '<th>Peak<br><small>' + unit + '</small></th><th>Time to<br>peak <small>ms</small></th></tr></thead><tbody>'; }
@@ -3218,7 +3331,15 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     S = S.filter(function (s) { return s.who.toLowerCase() === nm.toLowerCase() && (s.lift === 'jump') === jump; }); if (!S.length) return '';
     var G = curveGroups(S), W = G.filter(function (g) { return g.load; });
     var h = '<h3 class="curvetitle">' + (jump ? 'Jump squat' : 'Squat') + ', force curve test: ' + esc(S[0].who) + '</h3>' + curveGraph(G) + curveHead('Weight', W.length ? 'N' : '×');
-    G.forEach(function (g) { h += '<tr><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(g.top) + '</td></tr>'; });
+    // a weight with several sets opens on a tap into one line per set; a tap on a set picks out its curves
+    var many = false;
+    G.forEach(function (g) {
+      var key = (jump ? 'j' : 's') + (g.load || 0), more = g.sets.length > 1, open = more && CURVE.open[key]; if (more) many = true;
+      h += '<tr' + (more ? ' class="curverow" data-open="' + key + '" role="button" tabindex="0" aria-expanded="' + !!open + '"' : '') + '><td><span class="curvedot" style="background:' + g.col + '"></span>' + esc(g.name) + ' <small>×' + g.reps.length + (more ? open ? ' ▾' : ' ▸' : '') + '</small></td><td>' + curveMs(g.lift) + '</td>' + g.num.map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(g.top) + '</td></tr>';
+      if (open) g.sets.forEach(function (s) {
+        h += '<tr class="curveset' + (CURVE.hi === s.id ? ' now' : '') + '" data-hi="' + s.id + '" role="button" tabindex="0"><td>Set ' + s.n + ' <small>' + fmtClock(s.when) + ' ×' + s.curves.length + '</small></td><td>' + curveMs(curveLift(s.curves)) + '</td>' + curveNums(s.curves).map(function (x) { return curveCell(x, g.load); }).join('') + '<td>' + curveMs(curveMid(s.curves.map(curvePeakT))) + '</td></tr>';
+      });
+    });
     // the highest over the weights, where no bar had lifted, the lightest weight is the bound
     if (W.length > 1) {
       var top = CURVE.at.concat([0]).map(function (s, i) {
@@ -3229,7 +3350,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       h += line('Highest', function (v) { return String(Math.round(v * 9.80665)); });
       if (pk && !pk.below) h += line('% of peak', function (v) { return Math.round(v / pk.v * 100) + '%'; });
     }
-    return h + '</tbody></table><p class="empty">“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' at each time after the beep, its peak, and the time from the beep to that peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms. A curve ends where the push ends: from there the bar only slows down, and the table has a dash. Where the force stays flat near its top, the time to peak is uncertain. “Highest” takes the best weight at each time.</p>';
+    return h + '</tbody></table><p class="empty">' + (many ? 'Tap a weight to see its sets one by one; tap a set to pick out its curves in the graph. ' : '') + '“Lift” is the time from the beep until the bar leaves the pins; then the force on the bar in ' + (W.length ? 'newtons' : 'multiples of its weight') + ' ' + (curveLifted() ? 'at each time after the bar left the pins, its peak, and the time from the lift to that peak. All are the median push of each weight. “&lt;” means that the bar never lifted, so the push stayed below its weight. Times count from the lift, so the reaction is left out and the pushes lie on each other; what the legs did before the lift, building up to the weight of the bar, is not seen, and a heavier bar lifts later in the push.' : 'at each time after the beep, its peak, and the time from the beep to that peak. All are the median push of each weight. “&lt;” means that the bar had not lifted yet (or never did), so the push was still below its weight; in the graph this is the dotted line. Times count from the beep, so they include the reaction, usually 150 to 250 ms.') + ' A curve ends where the push ends: from there the bar only slows down, and the table has a dash. Where the force stays flat near its top, the time to peak is uncertain. “Highest” takes the best weight at each time.' + (CURVE.smooth ? ' Smooth is on: in each push with a clear ripple, the band of frequencies around that ripple is taken out between the lift and the end of the push. This removes most of the wave a vibrating bar adds and keeps the rise as steep as it was measured. The fine jitter above 30 Hz is taken out of every push.' : '') + '</p>';
   }
 
   // the analysis of one recording
@@ -3240,14 +3361,15 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var G = curveGroups([{ load: B.load, curves: curveKeep(R) }]), num = G[0].num;
     h += '<div class="stats">' + stat(R.length, '', R.length === 1 ? 'push' : 'pushes');
     if (G[0].lift >= 0) h += stat(ms(G[0].lift), 'ms', 'beep to lift');
-    CURVE.at.concat([0]).forEach(function (s, i) { var m = /^(.*) (N|×)$/.exec(curveSay(num[i], B.load)); h += stat(m ? m[1] : '–', m ? m[2] : '', i < CURVE.at.length ? 'force at ' + Math.round(s * 1000) + ' ms' : 'peak force'); });
-    if (G[0].top >= 0) h += stat(ms(G[0].top), 'ms', 'beep to peak');
+    CURVE.at.concat([0]).forEach(function (s, i) { var m = /^(.*) (N|×)$/.exec(curveSay(num[i], B.load)); h += stat(m ? m[1] : '–', m ? m[2] : '', i < CURVE.at.length ? 'force ' + curveWhen(s) : 'peak force'); });
+    if (G[0].top >= 0) h += stat(ms(G[0].top), 'ms', curveLifted() ? 'lift to peak' : 'beep to peak');
     h += '</div>' + curveGraph(G) + curveHead('Push', B.load ? 'N' : '×') + R.map(function (r) {
-      return '<tr><td>' + r.no + '</td><td>' + curveMs(r.lo) + '</td>' + CURVE.at.map(function (s) { return curveCell(curveAt(r, s), B.load); }).join('') + curveCell(curveTop(r), B.load) + '<td>' + curveMs(curveTopT(r)) + '</td></tr>';
+      return '<tr><td>' + r.no + '</td><td>' + curveMs(r.lo) + '</td>' + CURVE.at.map(function (s) { return curveCell(curveAt(r, s), B.load); }).join('') + curveCell(curveTop(r), B.load) + '<td>' + curveMs(curvePeakT(r)) + '</td></tr>';
     }).join('') + '</tbody></table>' + left;
-    var pm = R.map(function (r) { return r.pm; }).filter(function (x) { return x != null; }), notes = ['Force on the bar, at times after the beep; the large numbers are the median push. “&lt;” means that the bar had not lifted by then, so the push was below its weight. A dash: the push was over by then. Times include the reaction.'];
+    var pm = R.map(function (r) { return r.pm; }).filter(function (x) { return x != null; }), notes = [curveLifted() ? 'Force on the bar, at times after it left the pins; the large numbers are the median push. A dash: the push was over by then. The reaction is left out, and so is what the legs did before the lift.' : 'Force on the bar, at times after the beep; the large numbers are the median push. “&lt;” means that the bar had not lifted by then, so the push was below its weight. A dash: the push was over by then. Times include the reaction.'];
     if (pm.length === R.length) notes.push('The beep is placed to ± ' + Math.max(1, ms(Math.max.apply(null, pm))) + ' ms; where the curve is steep, that moves the force too.');
     else notes.push('The delay of the link was not measured' + (pm.length ? ' for every beep' : '') + ', so the times hold an unknown delay.');
+    if (CURVE.smooth) notes.push(curveSmoothSay(R) + ' A vibrating bar adds a regular wave to the force; taking its band out removes most of it and keeps the rise as steep as measured.');
     if (!B.load) notes.push('Type the load for force in newtons and for a curve of its own colour in Today.');
     return h + '<p class="empty">' + notes.join(' ') + '</p>';
   }
@@ -3256,15 +3378,50 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
 
   document.addEventListener('click', function (ev) {
     var q = ev.target && ev.target.closest ? ev.target : null; if (!q) return;
-    var g = q.closest('.curvegraph'), b = q.closest('[data-curve]');
-    if (g) {
-      var x = g.getAttribute('data-x').split(',').map(Number), r = g.getBoundingClientRect(), px = (ev.clientX - r.left) / r.width * x[0], k = x[3] / (x[2] - x[1]);
-      if (px >= x[1] - 5 && px <= x[2] + 5) curveTap(Math.min(x[3], (px - x[1]) * k), 10 * k * x[0] / r.width);
-      return;
-    }
-    if (!b) return;
-    if (b.getAttribute('data-curve') === 'reset') { curveSetAt(CURVE.FIRST); return; }
+    var row = q.closest('#dayCurves [data-open], #dayCurves [data-hi]');
+    if (row) { var k = row.getAttribute('data-open'); if (k) CURVE.open[k] = !CURVE.open[k]; else { k = row.getAttribute('data-hi'); CURVE.hi = CURVE.hi === k ? null : k; } renderDay(); return; }
+    var b = q.closest('[data-curve]'); if (!b) return;
+    var what = b.getAttribute('data-curve');
+    if (what === 'reset') { curveSetAt(curveFirst()); return; }
+    if (what === 'beep' || what === 'lift') { CURVE.from = what; CURVE.at = CURVE.sets[what]; dirStore('readwrite', what, 'curveFrom'); renderDay(); dayStore(); if (DS) renderAnalysis(); return; }
+    if (b.getAttribute('data-curve') === 'smooth') { CURVE.smooth = !CURVE.smooth; dirStore('readwrite', CURVE.smooth, 'curveSmooth'); renderDay(); dayStore(); if (DS) renderAnalysis(); return; }
     CURVE.show = b.getAttribute('data-curve'); renderDay(); if (DS) renderAnalysis();
+  });
+
+  /* Dragging a time line of the graph. The finger takes the nearest line within 18 px; the line and its
+     label follow, rounded to 10 ms, and on release the tables, the dots and the sets of the day follow. */
+  var CDRAG = null;
+  function curvePos(g, ev) { var x = g.getAttribute('data-x').split(',').map(Number), r = g.getBoundingClientRect(); return { u: (ev.clientX - r.left) / r.width * x[0], px: x[0] / r.width, L: x[1], w: x[2] - x[1], x1: x[3] }; }
+  document.addEventListener('pointerdown', function (ev) {
+    var g = ev.target && ev.target.closest ? ev.target.closest('.curvegraph') : null; if (!g || ev.button > 0 || CDRAG) return;
+    var p = curvePos(g, ev), X = function (s) { return p.L + s / p.x1 * p.w; }, i = -1;
+    CURVE.at.forEach(function (s, k) { if (i < 0 || Math.abs(X(s) - p.u) < Math.abs(X(CURVE.at[i]) - p.u)) i = k; });
+    if (i < 0 || Math.abs(X(CURVE.at[i]) - p.u) > 18 * p.px) return;
+    var el = g.querySelector('.curveat[data-i="' + i + '"]'); if (!el) return;
+    CDRAG = { g: g, el: el, i: i, s: CURVE.at[i], id: ev.pointerId }; el.classList.add('drag');
+    try { g.setPointerCapture(ev.pointerId); } catch (e) {}
+    ev.preventDefault();
+  });
+  document.addEventListener('pointermove', function (ev) {
+    var d = CDRAG; if (!d || ev.pointerId !== d.id) return;
+    var p = curvePos(d.g, ev), s = Math.min(Math.floor(p.x1 * 100) / 100, Math.max(0.01, Math.round((p.u - p.L) / p.w * p.x1 * 100) / 100));
+    if (s === d.s) return;
+    d.s = s; d.el.setAttribute('transform', 'translate(' + ((s - CURVE.at[d.i]) / p.x1 * p.w).toFixed(1) + ',0)'); d.el.querySelector('text').textContent = Math.round(s * 1000);
+    Array.prototype.forEach.call(d.g.querySelectorAll('circle[data-i="' + d.i + '"]'), function (c) { c.style.display = 'none'; });
+  });
+  function curveDrop(ev, keep) {
+    var d = CDRAG; if (!d || ev.pointerId !== d.id) return;
+    CDRAG = null; var at = CURVE.at.slice();
+    if (keep && d.s !== at[d.i]) { while (at.some(function (x, k) { return k !== d.i && Math.abs(x - d.s) < 0.005; })) d.s = Math.round((d.s + 0.01) * 100) / 100; at[d.i] = d.s; curveSetAt(at); }
+    else { renderDay(); if (DS) renderAnalysis(); }
+  }
+  document.addEventListener('pointerup', function (ev) { curveDrop(ev, true); });
+  document.addEventListener('pointercancel', function (ev) { curveDrop(ev, false); });
+
+  // the rows of the table of the day that open or pick out a set also answer to Enter and the space bar
+  document.addEventListener('keydown', function (ev) {
+    var q = ev.target && ev.target.matches && ev.target.matches('#dayCurves [data-open], #dayCurves [data-hi]') ? ev.target : null;
+    if (q && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); q.click(); }
   });
 
   /* Running the analysis for the current mode and placement, and rendering it: the tables, the
@@ -3675,6 +3832,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     if (AN.mode === 'bar' && res.bar && res.bar.reps.length) {
       var BB = res.bar;
       L.push(BB.reps.length + (BB.curve ? (BB.lift === 'jump' ? ' pushes, jump squat' : ' pushes, squat') + ' force curve test' : BB.lift === 'squat' ? ' squats' : BB.lift === 'jump' ? ' jump squats' : BB.lift === 'snatch' ? ' snatches' : BB.lift === 'lpss' ? ' leg press pushes' : ' lifts') + (BB.load ? (BB.lift === 'lpss' ? ', moving mass ' : ' at ') + BB.load + ' kg' : '') + (BB.lift === 'lpss' && BB.lpss.incline != null ? ', rail incline ' + Math.round(BB.lpss.incline) + '°' : ''));
+      if (BB.curve && curveSmoothSay(BB.reps)) L.push(curveSmoothSay(BB.reps));
       BB.reps.forEach(function (r, i) {
         var x = (BB.lift === 'lpss' ? 'Push ' : 'Rep ') + (i + 1) + ': ';
         if (BB.lift === 'lpss') { L.push(x + 'push ' + ms(r.push) + ' ms, to peak ' + ms(r.tpk) + ' ms, release ' + r.v.toFixed(2) + ' m/s' + (r.air != null ? ', air ' + ms(r.air) + ' ms' : '') + (BB.load ? ', peak force ' + Math.round(r.Fpk) + ' N, mean ' + Math.round(r.Fmean) + ' N, impulse ' + r.Imp.toFixed(0) + ' N·s' : ', peak force ' + r.fpk.toFixed(2) + ' sled weights')); return; }
@@ -4192,7 +4350,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       '<p>“Beep”, while recording, sounds a start signal as you touch it and marks it in the recording: a vertical black line in every trace, and a “Beep” column in the saved file. With a marker placed after a beep, its time from the beep is shown. The page asks the sensor a few questions right after each beep and times the answers; that brackets the delay of the link, and the ± next to the time is half of that bracket. If the sensor does not answer, the page says that the link delay was not measured, and the link’s smallest delay stays in the time. The delay of the phone’s own sound is taken from what the browser reports and is not checked, and the time includes the athlete’s reaction, so compare trials recorded with the same phone. Keep the phone’s own loudspeaker on, since Bluetooth headphones or speakers play the sound late.</p>' +
       '<p>Velocity and Displacement are shown along three fixed directions of the outside world: Up, and two horizontal ones. With “Axes: motion”, Forward is the horizontal direction in which the sensor moved most, and Side is across it (positive to the left); with “Axes: sensor”, Forward is where the sensor’s X axis pointed at the start of the window. Without a compass in the sensor, the horizontal directions slowly drift over long recordings. The 3D path draws the displacement with the velocity as an arrow, at the selected marker or, with Play, moving through the window; drag sideways to turn it. Every panel has a Hide button, and the page remembers which panels you hid.</p>' +
       '<p>Velocity: the page rebuilds the sensor’s orientation from the gyroscope, turns acceleration into the ground frame, removes gravity, and sums from the start of the window, where velocity is taken as zero. Wherever the sensor stands still (steady 1 g and hardly any rotation for a quarter of a second), velocity is reset to zero. With “Level ground” on, vertical velocity is also set to zero at the top of every flight and height to zero at every landing, which removes vertical drift in hops and running. Horizontal speed has no such reference while you move, because a steady lean and a steady acceleration look the same to the sensor: while you sprint, the “up” the page keeps from the gyroscope tips over, mostly within the hardest second or two of the run (10 to 25 degrees on real sprints), and each degree leaks gravity into the horizontal speed. So, for running and jumps, the page reads how far “up” has tipped at every still moment (there the sensor shows gravity again) and spreads that tilt back over the motion between two still moments before summing. On a simulated sprint with a known speed, whose gyroscope drifts as much as the real one was found to, the peak speed read 38% low without this step and 11% low with it. What is still left of the speed at the closing still moment is then taken off in the shape the tilt builds up, little at first and most where the run is hardest, not evenly in time; and while you move the page no longer lets the acceleration pull “up” towards it, which had made a runner who speeds up read slow. It works only between two still moments: stand still for a second before the run and again before stopping the recording. For a run, “End at rest” is on by itself when the recording starts from a still moment and ends quietly (walking slowly counts); it stays off when the recording stops in the middle of the run. A run that does not end in a still moment is summed from its start only, and its speeds and distances are not to be trusted after the first few seconds. Speed in the middle of a real run has not been checked against a measured one. Under the velocity table the page gives its own check: how far from zero the sum came out at a still moment before the last correction; expect errors of that order in between. “Up” is vertical; “Horizontal” is speed along the ground in any direction. Displacement is that velocity summed once more: “Up” is height above the starting point, “Horizontal” is distance from it along the ground. Both drift, displacement fastest, so trust them over a second or two, not over a whole run.</p>' +
-      '<p>Lifting mode is for a sensor fixed to a barbell. “Squat” counts each descent followed by a rise, and suits any lift that goes down first; “Jump squat” counts each countermovement and push that ends in a flight, and gives take-off velocity, flight time and jump height two ways (from the flight time and from the take-off velocity), with the bar held tight on the shoulders; “Snatch” follows the bar from the floor through the pull, the catch and the stand; “LPSS” (leg press, push and release) is for a sensor on the pad of a leg press that is pushed off and let fly, and draws the force profile of each push, but it does not measure a normal leg press where the feet stay on the pad; The switch “Force curve test” of Squat and Jump squat is for a squat or a jump that starts from pins, without the descent: press “Beep” while recording, the athlete pushes at the sound, and the page gives the time from the beep to the lift, the force on the bar at up to three times after the beep, chosen by tapping the graph, and its peak, or “less than the weight” while the bar has not lifted; sets with different weights are laid over each other in Today; “Any lift” counts every upward movement. For the rise it reports mean velocity (range divided by time), mean propulsive velocity (up to the point where the bar slows faster than gravity alone would slow it), peak velocity, and velocity loss across the set. With the load entered, force is load × (acceleration + g) and power is force × velocity; the power profile of each rep is drawn against time, so you can see when in the rise the power is applied.</p>' +
+      '<p>Lifting mode is for a sensor fixed to a barbell. “Squat” counts each descent followed by a rise, and suits any lift that goes down first; “Jump squat” counts each countermovement and push that ends in a flight, and gives take-off velocity, flight time and jump height two ways (from the flight time and from the take-off velocity), with the bar held tight on the shoulders; “Snatch” follows the bar from the floor through the pull, the catch and the stand; “LPSS” (leg press, push and release) is for a sensor on the pad of a leg press that is pushed off and let fly, and draws the force profile of each push, but it does not measure a normal leg press where the feet stay on the pad; The switch “Force curve test” of Squat and Jump squat is for a squat or a jump that starts from pins, without the descent: press “Beep” while recording, the athlete pushes at the sound, and the page gives the time from the beep to the lift, the force on the bar at three times after the beep, set by dragging the lines of the graph, and its peak (“Smooth” takes out the ripple of a vibrating bar and the fine jitter; “From lift” counts the times from the moment the bar leaves the pins, without the reaction), or “less than the weight” while the bar has not lifted; sets with different weights are laid over each other in Today; “Any lift” counts every upward movement. For the rise it reports mean velocity (range divided by time), mean propulsive velocity (up to the point where the bar slows faster than gravity alone would slow it), peak velocity, and velocity loss across the set. With the load entered, force is load × (acceleration + g) and power is force × velocity; the power profile of each rep is drawn against time, so you can see when in the rise the power is applied.</p>' +
       '<p>The sensor can also go on a plate. A plate spins on the sleeve, and a sensor on its face then swings round the bar axis, which would be summed as bar motion. Spin that plate by hand for two or three turns while the bar rests, before the set: the page measures the sensor’s distance from the axis from that spin and takes the plate’s turning out of every sample, so the velocities are those of the bar axis.</p>' +
       '<p>For running with the sensor on the lower back, contact can be read three ways. “Original” (the default) is this page’s own free-fall rule on vertical acceleration. “Linear formula” corrects it with the stride time: contact = −15 ms + 0.367 × original contact + 0.203 × stride time, fitted on published photocell data; on runners left out of the fit, 76% of steps were within 20 ms, against 46% for the original rule, but it shrinks differences between athletes and is less certain outside 15 to 25 km/h. “Benson 2019” is a published method (Sensors 19, 1483) that uses the fore-aft acceleration. Tested on published photocell data at 15 to 25 km/h, resampled to this sensor’s limits, Benson’s read contact about 14 ms long at the median with 59% of steps within 20 ms, and the free-fall rule about 9 ms short with 42% within 20 ms (both feet: 44%). Benson’s paired fewer of the steps (81% against 92%), it is meant for steady running, not for the first and last steps of a run, and its vertical peaks are taken at least 0.20 s apart (0.25 s in the published method) so that sprint steps are not merged.</p>' +
       '<p>“Trial length” (Steps, lower back or ankle; also the “m” field in Today) is the distance of a sprint in metres. With it, the steps, rates, contact and flight of the analysis, of the summary and of the set in Today are those of the trial only: the steps that land before the sensor has travelled that far from the last still moment before the run. The steps after it, the slowdown, stay in the table in grey and are left out of every number. The time to that distance, from the first movement, is shown with them and kept with the set in Today (and in the day’s table file), so sets over the same distance can be compared. It needs a still moment before the run in the recording. “Distance to the stop” (lower back) is the measured distance from the start to where the runner stands still again. One sensor on the trunk cannot tell a lean from an acceleration, so its speed in mid-run can be off by 1 to 3 m/s; with this distance all speeds of the run are multiplied by one factor so that the distance agrees. Two metres more or less on an 80 m run change the top speed by about 0.3 m/s. It needs the runner to stand still before and after in the recording. “Time at a mark” is a second measurement of the same kind: a marked distance and the time to it from the first movement (a gate, a video, a stopwatch). It fixes how far the runner was at that moment; together with the distance to the stop it also settles whether the metres belong early or late in the run. Whatever you change here while a set of Today is on screen is taken over by that set at once. With a sled load in kilograms typed as well, the set is kept as a sled trial and compared with sled trials only. For the lower back the speed is summed along the direction the pelvis points, which the page follows through the run, and the soft first steps of a start are counted even when they land well under the threshold. The distance is summed from the acceleration and has not yet been checked against a measured distance, so the cut can be off by two or three steps and the time by a few tenths of a second; it is more reliable when the recording also ends with a still moment. Leave the field empty to count every step.</p>' +
@@ -4329,12 +4487,14 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var f = recFile(); if (!f) return;
     if (DIR.handle) {
       saveToDir(f).then(function () {
+        saved(f.name);
         $('saveNote').textContent = 'Saved in ' + DIR.label + ' as ' + f.name + '.'; $('saveNote').hidden = false;
       }).catch(function (e) {
         downloadRec(f, 'The folder could not be written to' + (e && e.message ? ' (' + e.message + ')' : '') + ', so the file went to Downloads instead, as ' + f.name + '.');
       });
       return;
     }
+    saved(f.name);
     downloadRec(f, 'Saved in the phone’s Downloads folder as ' + f.name + '. Open the Files app and choose Downloads to find it.');
   }
 
@@ -4621,6 +4781,8 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     if (N < 20) { notice('No samples arrived during that recording. Check the sensor is switched on and close to the phone.'); updateLive(); return; }
     var dev = { name: LIVE.name, naiveTime: false, batches: LIVE.batches, cols: stdCols(), data: LIVE.data, beeps: LIVE.beeps, syncs: LIVE.syncs };
     LIVE.last = dev; DEVICES = [dev]; FILE = 'Live recording'; IS_SAMPLE = false;
+    // the kilograms in Today, typed or remembered for this athlete, are those of this recording
+    if ($('dayLoad').value) $('barLoad').value = $('dayLoad').value;
     liveMode(false); updateLive(); show(0); askMissing();
     // a name in "Who's going" turns Stop into: analyse, list the set, name the file, save it
     if ($('whoName').value.trim()) {
@@ -4735,7 +4897,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       // each weight is a kind of its own, compared only with itself; a weight that never left the pins counts as "less than the weight"
       else if (B.curve) {
         var W = B.load ? B.load * 9.80665 : 1, up = R.filter(function (r) { return r.lo != null; });
-        M = { kind: 'Force curve test' + (B.lift === 'jump' ? ' (jump) ' : ' ') + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.fr || 1); }), curves: curveKeep(R), count: R.length };
+        M = { kind: 'Force curve test' + (B.lift === 'jump' ? ' (jump) ' : ' ') + (up.length || !R.length ? 'peak force' : 'not lifted') + (B.load ? ', ' + B.load + ' kg' : ''), unit: B.load ? 'N' : '×', dec: B.load ? 0 : 2, below: !up.length, values: (up.length ? up : R).map(function (r) { return W * (r.lo != null ? curveTop(r) : 1); }), curves: curveKeep(R), count: R.length };
       }
       else M = { kind: (B.lift === 'jump' ? 'Jump squat' : B.lift === 'squat' ? 'Squat' : 'Lift') + ' mean velocity', unit: 'm/s', dec: 2, values: R.map(function (r) { return r.mean; }), power: B.load ? R.map(function (r) { return r.pp; }) : null };
       M.load = B.load || null;
@@ -4896,7 +5058,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     var note = $('saveNote');
     if (!DIR.handle) { note.textContent = 'Listed in Today. Choose a folder to have each athlete’s sets file written as the sets end, or press “Save all” at the end.'; note.hidden = false; return; }
     var f = daySetsFile(who);
-    saveToDir(f, true).then(function () { dayMarkSaved(who, f.name); note.textContent = 'Saved in ' + DIR.label + ' as ' + f.name + ' (all of ' + who + '’s sets today).'; note.hidden = false; })
+    saveToDir(f, true).then(function () { dayMarkSaved(who, f.name); saved(f.name); note.textContent = 'Saved in ' + DIR.label + ' as ' + f.name + ' (all of ' + who + '’s sets today).'; note.hidden = false; })
       .catch(function () { note.textContent = 'The folder could not be written to; “Save all” in Today will try again.'; note.hidden = false; });
   }
 
@@ -5076,7 +5238,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
       DEVICES = [set.dev]; FILE = set.file; IS_SAMPLE = false;
       var press = function (attr, val) { var b = document.querySelector('[' + attr + '="' + val + '"]'); if (b && b.getAttribute('aria-pressed') !== 'true') b.click(); };
       press('data-mode', set.mode); if (set.mode === 'steps') { press('data-place', set.place); if (set.method) press('data-method', set.method); } if (set.mode === 'bar') { press('data-lift', set.lift); if ((set.lift === 'squat' || set.lift === 'jump') && !!AN.curve !== !!set.curve) $('curveBtn').click(); }
-      $('barLoad').value = set.load || ''; $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
+      loadFill(set.load || ''); $('trialLen').value = set.trial || ''; $('stopLen').value = set.sig && set.sig.stop ? set.sig.stop : ''; $('markLen').value = set.sig && set.sig.mark ? set.sig.mark.d : ''; $('markTime').value = set.sig && set.sig.mark ? set.sig.mark.t : '';
       var g = set.sig;
       if (g) { AN.thMode = g.thMode; AN.thMargin = g.thMargin; VEL.rest = g.rest; VEL.restSet = true; VEL.level = g.level; }
       show(0);
@@ -5126,7 +5288,7 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
     files.push({ name: 'Day_' + DAY.date + '.csv', blob: new Blob([dayCsv()], { type: 'text/csv' }) });
     var done = 0, k = 0;
     var next = function () {
-      if (k >= files.length) { note.textContent = done + ' file' + (done === 1 ? '' : 's') + ' saved in ' + (DIR.handle ? DIR.label : 'Downloads') + ': one sets file per athlete (analysis and recordings), the summary and the table (CSV).'; note.hidden = false; dayStore(); renderDay(); return; }
+      if (k >= files.length) { note.textContent = done + ' file' + (done === 1 ? '' : 's') + ' saved in ' + (DIR.handle ? DIR.label : 'Downloads') + ': one sets file per athlete (analysis and recordings), the summary and the table (CSV).'; note.hidden = false; if (done) saved(done + (done === 1 ? ' file' : ' files')); dayStore(); renderDay(); return; }
       var f = files[k++];
       if (DIR.handle) saveToDir(f, !!f.who).then(function () { done++; if (f.who) dayMarkSaved(f.who, f.name); next(); }).catch(function (e) { note.textContent = 'Could not write ' + f.name + (e && e.message ? ' (' + e.message + ')' : '') + '.'; note.hidden = false; next(); });
       else { var a = document.createElement('a'); a.href = URL.createObjectURL(f.blob); a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1500); done++; if (f.set) f.set.saved = f.name; setTimeout(next, 400); }
@@ -5169,8 +5331,10 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
     b.addEventListener('click', function () {
       var was = AN.mode; AN.mode = b.getAttribute('data-mode');
-      // a bar load is not a sled load: the kilograms do not follow from lifting to running or back
-      if ((was === 'steps') !== (AN.mode === 'steps')) { $('barLoad').value = ''; $('dayLoad').value = ''; }
+      /* A bar load is not a sled load: the kilograms do not follow from lifting to running, nor a sled
+         load (kilograms with a trial length) into lifting. Kilograms typed alone, for the set to come,
+         stay when a lift is chosen. */
+      if (was !== 'steps' && AN.mode === 'steps' || was === 'steps' && AN.mode !== 'steps' && trialNow()) loadFill('');
       Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (q) { q.setAttribute('aria-pressed', q === b ? 'true' : 'false'); });
       changed();
     });
@@ -5306,6 +5470,16 @@ var SAMPLE_B64 = "QUREUjosNzI6NixWZXJzaW9uTnVtYmVyOjEwMDgwLjEuMjINCiQNCiRmBXXWoQ
   $('markLen').addEventListener('input', function () { if (DS) changed(); });
   $('markTime').addEventListener('input', function () { if (DS) changed(); });
   $('trialLen').addEventListener('input', function () { $('dayTrial').value = $('trialLen').value; if (DS) changed(); });
+
+  // the banner goes away by itself, or with a swipe to the side or downwards
+  (function () {
+    var el = $('toast'), from = null, dx = 0, dy = 0;
+    var put = function () { el.style.transform = from ? 'translate(calc(-50% + ' + dx + 'px), ' + Math.max(0, dy) + 'px)' : ''; el.style.opacity = from ? String(Math.max(0.2, 1 - Math.max(Math.abs(dx), dy) / 120)) : ''; };
+    el.addEventListener('pointerdown', function (ev) { from = [ev.clientX, ev.clientY]; dx = dy = 0; try { el.setPointerCapture(ev.pointerId); } catch (e) {} });
+    el.addEventListener('pointermove', function (ev) { if (!from) return; dx = ev.clientX - from[0]; dy = ev.clientY - from[1]; put(); });
+    var end = function () { if (!from) return; var gone = Math.abs(dx) > 40 || dy > 24; from = null; if (gone) { clearTimeout(toast.t); el.classList.remove('on'); setTimeout(put, 250); } else put(); };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  })();
 
   dayRestore(); rosterRestore(); curveRestore();
   $('saveBtn').addEventListener('click', saveRec);

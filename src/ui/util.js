@@ -37,7 +37,13 @@
 
   function ms(x) { return Math.round(x * 1000); }
 
-  function toast(msg) { var el = $('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, 1800); }
+  function toast(msg, ms) { var el = $('toast'); el.textContent = msg; el.style.transform = ''; el.style.opacity = ''; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { el.classList.remove('on'); }, ms || 1800); }
+
+  // the brief banner that confirms a save
+  function saved(what) { toast('Saved: ' + what, 2600); }
+
+  // the kilograms of the set to come (Today) and of the analysis are one number in two fields
+  function loadFill(v) { $('dayLoad').value = v; $('barLoad').value = v; }
 
   /* Zero-phase 2nd-order Butterworth low-pass (run forward, then backward). */
   function lowpass(x, fc, fs) {

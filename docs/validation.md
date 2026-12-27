@@ -201,6 +201,11 @@ constant 0.12 s), three pushes per weight. 160 kg exceeds the athlete's maximum.
 | Force at 300 and 500 ms | within 60 N in 14 of 15 readings during the push; the other lifted 2 ms before 300 ms and read “< 981 N” for 991 N |
 | Peak force; peak velocity | within 1%; within 0.01 m/s |
 | Weight that is never lifted | “< 1569 N” at every time |
+| From lift: force 50 / 100 / 200 ms after the lift | 20 kg 356 / 357 / 356 N (true 356); 60 kg 894 / 1070 / 1069 N (true 899 / 1068 / 1068); 100 kg 1151 / 1268 / 1400 N (true 1158 / 1274 / 1402) |
+| Smooth, bar on an 11.5 Hz spring, 40 kg jumps (`sim-forcecurve-ripple-jump-40.txt`; ripple ± 40% of the weight, far more than on the real bar) | ripple found at 11.2 Hz in all three; peak 774–778 N (push without the vibration 712 N; as measured 902–903 N); force 250 ms after the lift 632–663 N (as measured 818–826 N) |
+| Smooth, faint 7 Hz ripple, 100 kg squats (`sim-forcecurve-ripple-100.txt`) | no clear ripple, only the 30 Hz cut: peak 1495–1497 N (push 1435 N) |
+| Smooth, pushes without a ripple (`sim-forcecurve-20`, `-60`, `-100`, `-jump-60`) | no ripple found; only the 30 Hz cut, forces within 10 N of the measured ones |
+| Smooth on real pushes (8 jumps, 28 kg guided bar, private) | ripple found in all, 10.2–11.0 Hz; peak 544–595 N against 568–646 N as measured (plateau 514–541 N); rise 10–90% 28 ms against 20 ms; ripple left on the plateau 14 N of 30 N. No reference force, so this shows what the filter does, not that the result is right |
 | Jumps from pins, 60 kg (`sim-forcecurve-jump-60.txt`) | lift-off 4–8 ms late, end of the push 3–8 ms late, force at 300 and 500 ms within 50 N, peak force within 1%, peak velocity within 0.01 m/s |
 
 The lift-off rule was chosen on this fixture, after a fixed level (0.02 g on a 25 Hz copy) had put

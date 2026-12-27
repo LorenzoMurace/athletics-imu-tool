@@ -122,6 +122,8 @@
     if (N < 20) { notice('No samples arrived during that recording. Check the sensor is switched on and close to the phone.'); updateLive(); return; }
     var dev = { name: LIVE.name, naiveTime: false, batches: LIVE.batches, cols: stdCols(), data: LIVE.data, beeps: LIVE.beeps, syncs: LIVE.syncs };
     LIVE.last = dev; DEVICES = [dev]; FILE = 'Live recording'; IS_SAMPLE = false;
+    // the kilograms in Today, typed or remembered for this athlete, are those of this recording
+    if ($('dayLoad').value) $('barLoad').value = $('dayLoad').value;
     liveMode(false); updateLive(); show(0); askMissing();
     // a name in "Who's going" turns Stop into: analyse, list the set, name the file, save it
     if ($('whoName').value.trim()) {

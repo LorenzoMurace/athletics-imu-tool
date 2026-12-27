@@ -1,4 +1,4 @@
-"""Regenerates tests/fixtures/sim-forcecurve-20.txt, -60.txt, -100.txt, -160.txt and -jump-60.txt (WitMotion .txt format with the
+"""Regenerates tests/fixtures/sim-forcecurve-20.txt, -60.txt, -100.txt, -160.txt, -jump-60.txt, -ripple-jump-40.txt and -ripple-100.txt (WitMotion .txt format with the
 page's Beep and Sync columns). Run from the repo root:
     python3 tests/fixtures/generators/gen_forcecurve.py
 160 kg is more than the 1500 N of this athlete, so it never lifts. Prints the true values the regression suite checks against.
@@ -23,14 +23,22 @@ def quint(T, p0, v0, a0, p1):
     c = np.linalg.solve(A, [p1 - p0 - v0*T - a0*T*T/2, -v0 - a0*T, -a0]); t = np.arange(int(round(T*F)))/F
     return a0 + 6*c[0]*t + 12*c[1]*t*t + 20*c[2]*t**3
 
-def make(mass, jump=False):
-    acc = [0.0]*int(2*F); beeps = []; truth = []
+def ring(u, f, z):
+    """the bar on a spring (its own bending, or the body under it): its acceleration when the push asks for u"""
+    w = 2*math.pi*f; s = sd = 0.0; out = np.zeros(len(u))
+    for k in range(len(u)):
+        out[k] = -w*w*s - 2*z*w*sd; sd += (out[k] - u[k])/F; s += sd/F
+    return out
+
+def make(mass, jump=False, spring=None):
+    acc = [0.0]*int(2*F); beeps = []; truth = []; clean = {}
     if mass*G >= FM:      # too heavy: the bar only trembles on the pins (0.01 g) while it is pushed
         for rep in range(3): beeps.append(len(acc)/F + 0.0013); t = np.arange(3*F)/F; acc += list(0.01*G*np.sin(2*math.pi*8*t)*(t > 0.2)*(t < 1.5))
     for rep in range(3 if mass*G < FM else 0):
         beeps.append(len(acc)/F + 0.0013); rt = rng.uniform(0.17, 0.23); tl = -TAU*math.log(1 - mass*G/FM)
         n0 = int(round((beeps[-1] + rt + tl)*F)); acc += [0.0]*(n0 - len(acc)); truth.append(rt + tl)
         t = np.arange(int(0.25*F))/F; up = np.minimum(FM*(1 - np.exp(-(t + tl)/TAU))/mass - G, 8.0)
+        if spring: clean[n0] = up; up = ring(up, *spring)
         v = up.sum()/F; p = (np.cumsum(up)/F).sum()/F
         if jump:         # push to take-off, free flight, landing with straight legs, back onto the pins
             x = np.concatenate([up, np.linspace(up[-1], -G, int(0.04*F))]); v = x.sum()/F
@@ -50,7 +58,7 @@ def make(mass, jump=False):
         for q in range(7):
             ask = b + 0.02 + 0.2*q; sync[math.ceil((ask + rng.uniform(0.008, 0.015))*fs)] = ask
     bi = 0
-    with open(os.path.join(OUT, 'sim-forcecurve-%s%d.txt' % ('jump-' if jump else '', mass)), 'w', encoding='utf-8', newline='') as fo:
+    with open(os.path.join(OUT, 'sim-forcecurve-%s%s%d.txt' % ('ripple-' if spring else '', 'jump-' if jump else '', mass)), 'w', encoding='utf-8', newline='') as fo:
         fo.write('time\tDeviceName\tAccX(g)\tAccY(g)\tAccZ(g)\tAsX(°/s)\tAsY(°/s)\tAsZ(°/s)\tAngleX(°)\tAngleY(°)\tAngleZ(°)\tBeep\tSync\r\n')
         for k in range(N):
             at = arr[k//10]; bp = ''
@@ -60,6 +68,9 @@ def make(mass, jump=False):
     if not truth: print(mass, 'kg: never lifts'); return
     at = lambda s: [round(mass*(acc[int(round((b + s)*F))] + G)) if s >= x else '<%d' % round(mass*G) for b, x in zip(beeps, truth)]
     print(mass, 'kg: force at 300 ms', at(0.3), 'at 500 ms', at(0.5), 'at 700 ms', at(0.7), 'N')
+    if spring:        # what the legs did, without the vibration: the truth for "Smooth"
+        n0s = sorted(clean); rd = lambda d: [round(mass*(clean[n][int(d*F)] + G)) for n in n0s]
+        print(mass, 'kg, bar on a spring of %.1f Hz (period %.0f ms): push without the vibration, 50 / 100 / 150 / 200 ms after the lift' % (spring[0], 1000/spring[0]/math.sqrt(1 - spring[1]**2)), rd(0.05), rd(0.1), rd(0.15), rd(0.2), 'N; highest', round(mass*(max(clean[n].max() for n in n0s) + G)), 'N')
     # the push ends where the force falls back to the weight; its peak is the highest force before that
     end = [x + next(k for k in range(int(0.1*F), F) if acc[int(round((b + x)*F)) + k] < 0)/F for b, x in zip(beeps, truth)]
     pk = [x + int(np.argmax(acc[int(round((b + x)*F)):int(round((b + e)*F))]))/F for b, x, e in zip(beeps, truth, end)]
@@ -68,3 +79,4 @@ def make(mass, jump=False):
 
 for m in (20, 60, 100, 160): make(m)
 print('jumps from pins'); make(60, True)
+print('a bar that vibrates'); make(40, True, (11.5, 0.04)); make(100, False, (7.0, 0.05))

@@ -528,7 +528,7 @@ force.
 A switch of Squat and Jump squat. The lift starts from pins, without a descent (a concentric-only squat,
 as in Suchomel et al. 2018, Sports): the
 resting bar is pushed as fast as possible at a beep (§1a), one push per beep. Reported: the
-time from the beep to lift-off, the force on the bar at up to three times after the beep (`CURVE.at`;
+time from the beep to lift-off, the force on the bar at three times after the beep (`CURVE.at`;
 300, 500 and 700 ms until changed), the peak force and the time from the beep to it. While the bar lies on the pins the sensor registers nothing, so the push is only
 known to be below the bar's weight (“< weight”). After lift-off, force = load × g × (vertical
 acceleration / gravity).
@@ -538,9 +538,42 @@ acceleration / gravity).
   dropped out.
 - **Velocity** is summed from the beep, starting at zero. **Push** = the first rise that reaches
   0.1 m/s, 5 cm and 0.05 g within 3 s and before the next beep; the bar stops at the top of the rise.
-- **Choosing the times** (`curveTap`): a tap on the graph adds a time, rounded to 10 ms; with three set
-  the nearest one moves; a tap within 10 px of a line removes it. The choice is kept on the device, and
-  the tables, the comparison panel and the summaries of all sets follow it (`curveRefresh`).
+- **Choosing the times**: the three time lines of the graph are dragged (pointer events; the nearest line
+  within 18 px follows, rounded to 10 ms, and the page still scrolls up and down over the graph). On
+  release the choice is kept on the device, and the tables, the comparison panel and the summaries of
+  all sets follow it (`curveSetAt`, `curveRefresh`). There are always three lines.
+- **From beep / From lift** (`CURVE.from`, from the beep at first, kept on the device): where the times of
+  the graph and of every reading start. From the beep they include the reaction, so pushes of one weight
+  lie apart by as much as the reaction varies (163–324 ms in ten real pushes on 27 December 2026) and the
+  median push reads “< weight” at a time when most had not lifted. From the lift, each push is shifted
+  by its own lift-off: the curves lie on each other, the readings are “force t after the bar left the
+  pins” and the time to peak counts from the lift. What the legs did before the lift is not seen, and a
+  heavier bar lifts later in the push, so curves of different weights do not share a start of the push.
+  Each choice has its own three times (300, 500, 700 ms; 50, 100, 200 ms).
+- **Smooth** (`CURVE.smooth`, off at first, kept on the device; `curveRippleF`, `curveA`): a bar that vibrates
+  on the body or on its machine adds a regular wave to the force (10.4–11.6 Hz, about ± 30 N, on a 28 kg
+  guided bar on 27 December 2026; lined up at lift-off the waves of all pushes are in step, so the
+  vibration starts when the bar is picked up).
+  *Ripple of a push*: from 30 ms after the lift to the end, the force is fitted by a curve of the fourth
+  degree plus a sine of each frequency from 6 to 16 Hz in steps of 0.2 Hz. The best sine is the ripple
+  if it removes at least 40% of what the curve alone leaves, is at least 5% of the bar's weight, makes
+  at least 2.5 waves within the push and is not at the edge of the range. Otherwise the push has no clear
+  ripple and keeps its band (the simulated pushes without vibration do; so does a faint 7 Hz one).
+  *Filter*: a second-order band-stop centred on that frequency, f / 1.5 wide (about 7 Hz at 11 Hz), run
+  forwards and backwards (no shift in time) over the push alone, from lift-off to its end, both ends held
+  by odd mirroring. Nothing before the lift is touched; lift-off, the end of the push and velocity are
+  not moved. Peak, time to peak, the set of the day and the summaries follow the switch.
+  *Low-pass*: then, on every lifted push, a second-order Butterworth low-pass at 30 Hz (`CURVE.LOW`), run
+  the same way over the push alone, takes out the fine jitter: on the eight real pushes 8 N of it became
+  3 N, with the rise still 28 ms and the peak within 3 N; a cut at 20 Hz slowed the rise to 35 ms. At 200
+  samples a second the recording holds nothing above 100 Hz, so a cut there would do nothing.
+  *Why this one* (maintainer's choice, on the eight real pushes): the rise from 10% to 90% stays at 28 ms
+  (20 ms as measured), where a mean over one ripple period, tried first, made it 75 ms; the ripple left on
+  the plateau is 14 N of 30 N (9 N with the mean). A band narrower than about 3 Hz cannot act within a
+  push of a third of a second (a 2 Hz notch left 24 N); the same band-stop over the whole signal drew a
+  false wave of ± 40 N before the lift; a one-spring model and a fitted fading sine removed little.
+  Velocity needs none of this: summing acceleration divides a wave of frequency f by 2πf, so ± 1.5 m/s²
+  at 11 Hz is ± 0.02 m/s.
 - **End of the push**: the last velocity peak that stands out by 0.05 m/s on both sides, where the force
   falls back to the weight. A dip at a sticking point is therefore kept inside the curve. What follows,
   the bar slowing down to the top, is neither drawn nor read: a dash in the tables.
@@ -556,6 +589,9 @@ acceleration / gravity).
   the athlete eases off before the top. Neither may start with a dip: the bar has to rest at the beep.
 - **Time to peak** is the time of the highest single sample, so it is uncertain where the force stays flat
   near its top.
+- **Sets of one weight** (`CURVE.open`, `CURVE.hi`, not kept between visits): in the table under the graph a
+  weight with more than one set opens on a tap into one line per set (number, time, pushes, and the same
+  columns from that set's pushes alone); a tap on a set draws its curves strongly and fades the others.
 - **Today**: the value of a set is its peak force, compared only between sets at the same weight.
   Below the table, one athlete's pushes are superimposed from the beep, one colour per weight, with
   a dotted level while the bar is on the pins and a dot at each median force. “Highest” is the best
